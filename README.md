@@ -17,7 +17,12 @@ Pianoverse listens to any song (vocals, a band, or solo piano), writes a playabl
   - **Original:** the faithful transcription, for solo-piano recordings
 - **Learn piano.** 17 short lessons from zero (the keyboard, reading notes, rhythm, chords, ways of playing, how to practise) with exercises you answer on the on-screen keys or a USB/MIDI piano, plus daily drills, one of them built from the chords of your own songs.
 - **Learn it.** Falling notes and a keyboard that lights up, chord names as they come, a chord card with the keys and fingering, A–B loop, 25–200% speed, hands on/off (switch one hand off and the app plays it while you play the other), note names in your language (Ντο Ρε Μι / C D E).
+- **Sell it.** Optional accounts and payments: sign-in by email link or Google, two free songs, then song packs or a subscription through Paddle. Off by default, so it stays a personal tool until you switch it on.
 - **Greek and English** throughout.
+
+<p align="center">
+  <img src="docs/images/welcome.png" alt="The Pianoverse welcome page: record a song, learn to play it, with falling notes over a keyboard" width="720">
+</p>
 
 <p align="center">
   <img src="docs/images/library.png" alt="The Pianoverse library on a phone: a song card with key, tempo, length and chords" width="260">
@@ -32,6 +37,7 @@ Pianoverse listens to any song (vocals, a band, or solo piano), writes a playabl
 | Web player on local songs | ✅ |
 | Backend (FastAPI on Modal + Supabase) | ✅ local · cloud next |
 | Record / upload in the app | ✅ local |
+| Accounts, song credits, Paddle | ✅ code, tried locally with `PIANOVERSE_AUTH=dev ./dev.sh` · real accounts next |
 | iOS & Android (Capacitor) | planned |
 
 Known gap: chords from phone/laptop-microphone recordings are still weak; clean audio files work well. See [docs/HANDOVER.md](docs/HANDOVER.md) for details and next steps.
@@ -98,6 +104,7 @@ cd app && pnpm test && pnpm test:e2e
 
 - [Design spec](docs/superpowers/specs/2026-11-07-pianoverse-design.md) — decisions, architecture, spike results
 - [Engine plan](docs/superpowers/plans/2026-11-07-engine-spike.md) · [Player plan](docs/superpowers/plans/2026-11-07-player.md)
+- [Accounts and payments](docs/superpowers/specs/2027-01-01-selling-design.md) — what is sold, the credit ledger, the Paddle flow
 - [Handover](docs/HANDOVER.md) — where things stand and what's next
 
 ## Ελληνικά

@@ -86,4 +86,56 @@ describe('createApi', () => {
     const noId = createApi(config, respond({}, 202))
     await expect(noId.createJob(input)).rejects.toMatchObject({ code: 'bad_response' })
   })
+
+  it('reads accounts, plans and the portal, and deletes songs and the account', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (url) => {
+      if (url.endsWith('/billing/portal')) return new Response(JSON.stringify({ url: 'https://portal.test' }), { status: 200 })
+      if (url.endsWith('/me') || url.endsWith('/billing/plans')) return new Response(JSON.stringify({ ok: 1 }), { status: 200 })
+      return new Response(null, { status: 204 })
+    })
+    const api = createApi(config, fetchImpl)
+    await expect(api.getMe()).resolves.toEqual({ ok: 1 })
+    await expect(api.openPortal()).resolves.toBe('https://portal.test')
+    await api.deleteSong('s 1')
+    await api.deleteAccount()
+    await api.fakeCheckout('pack')
+    await api.fakeCancel()
+    expect(fetchImpl.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url.replace('http://api.test/api', '')}`)).toEqual([
+      'GET /me', 'POST /billing/portal', 'DELETE /songs/s%201', 'DELETE /me', 'POST /billing/fake/checkout', 'POST /billing/fake/cancel',
+    ])
+    const checkout = fetchImpl.mock.calls[4][1]
+    expect(checkout?.body).toBe('{"planId":"pack"}')
+    expect(checkout?.headers).toEqual({ Authorization: 'Bearer k1', 'Content-Type': 'application/json' })
+
+    const noUrl = createApi(config, respond({}))
+    await expect(noUrl.openPortal()).rejects.toMatchObject({ code: 'bad_response' })
+  })
+
+  it('asks for the plans without credentials', async () => {
+    const fetchImpl = respond({ plans: [] })
+    const onUnauthorized = vi.fn()
+    await createApi(config, fetchImpl, { token: async () => 'jwt', onUnauthorized }).getPlans()
+    expect(fetchImpl.mock.calls[0][0]).toBe('http://api.test/api/billing/plans')
+    expect(fetchImpl.mock.calls[0][1]?.headers).toEqual({})
+  })
+
+  it('sends the user token, read again for every request, instead of the key', async () => {
+    const fetchImpl = respond([])
+    const tokens = ['jwt-1', 'jwt-2', null]
+    const api = createApi(config, fetchImpl, { token: async () => tokens.shift() ?? null })
+    await api.listSongs()
+    await api.listSongs()
+    await api.listSongs()
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.headers)).toEqual([{ Authorization: 'Bearer jwt-1' }, { Authorization: 'Bearer jwt-2' }, {}])
+  })
+
+  it('reports a rejected token, but not other errors', async () => {
+    const onUnauthorized = vi.fn()
+    const rejected = createApi(config, respond({ error: { code: 'unauthorized', message: 'no' } }, 401), { token: async () => 'old', onUnauthorized })
+    await expect(rejected.getMe()).rejects.toMatchObject({ code: 'unauthorized' })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    const broke = createApi(config, respond({ error: { code: 'no_credits', message: 'no' } }, 402), { token: async () => 'ok', onUnauthorized })
+    await expect(broke.createJob(input)).rejects.toMatchObject({ code: 'no_credits', status: 402 })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  })
 })

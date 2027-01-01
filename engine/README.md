@@ -59,9 +59,33 @@ uv run pianoverse-reanalyze 24a25c36f184    # only these ids
 | `PIANOVERSE_DATABASE_URL` | `sqlite:///<data dir>/pianoverse.db` | Any SQLAlchemy URL (`postgresql+psycopg://…` in the cloud). |
 | `PIANOVERSE_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API. |
 | `PIANOVERSE_RUNNER` | `local` | `local` runs jobs one at a time on a thread in the server. |
+| `PIANOVERSE_AUTH` | `none` | Who may use the API. `none`: one local user behind `PIANOVERSE_API_KEY`, no limits. `dev`: accounts without an identity provider (`Bearer dev:<email>`), only on `127.0.0.1`. `supabase`: the bearer is a Supabase access token. |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` | none | All three are needed by `PIANOVERSE_AUTH=supabase`: the first two to ask Supabase who a token belongs to, the service key so that "delete my account" removes the sign-in too. |
+| `PIANOVERSE_BILLING` | by auth | `none`, `fake` (pretend payments, only on `127.0.0.1`; the default with `dev`) or `paddle` (the default with `supabase` once `PADDLE_API_KEY` is set). |
+| `PADDLE_ENV` | `sandbox` | `sandbox` or `live`. |
+| `PADDLE_API_KEY` / `PADDLE_WEBHOOK_SECRET` / `PADDLE_CLIENT_TOKEN` | none | All three are needed by `PIANOVERSE_BILLING=paddle`: the API key (read a customer's email, open the customer portal, cancel on account deletion), the secret of the notification destination, and the public Paddle.js token. |
+| `PADDLE_PRICE_PACK` / `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | none | Price ids (`pri_…`) of the three plans. A plan without one is not offered. |
+| `PIANOVERSE_FREE_SONGS` / `PIANOVERSE_PACK_SONGS` / `PIANOVERSE_MONTHLY_SONGS` | `2` / `10` / `30` | Songs a new account gets, songs in a pack, and songs per month of a subscription. |
+| `PIANOVERSE_MAX_ACTIVE_JOBS` | `2` | How many songs one account may have in analysis at once. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | none | Cloud storage (later). |
 
 Uploads must be at most 50 MB and 10 seconds to 8 minutes long. Jobs that were running when the server stopped are marked `interrupted` on the next start. On the cloud runner (`PIANOVERSE_RUNNER=modal`) a job without progress for 20 minutes is marked `interrupted` too. Errors come back as `{"error": {"code", "message"}}`; the app translates by `code`.
+
+### Accounts and payments
+
+With `PIANOVERSE_AUTH=dev` or `supabase` every song and job belongs to the signed-in user, and a new song costs one credit. Credits are a ledger (`credit_entries`): the sign-up gift and packs never expire, a subscription adds a monthly allowance that is spent first and does not carry over. The credit is taken when the upload is accepted and returned if the analysis fails.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/billing/plans` | Public. The plans, the provider and the Paddle.js token. |
+| `GET /api/me` | The user, their credits and subscription. |
+| `DELETE /api/me` | Cancels the subscription at Paddle, then deletes songs, files, credits and the sign-in. |
+| `DELETE /api/songs/{id}` | Deletes a song, its MIDI files and the original audio. |
+| `POST /api/billing/portal` | A link to Paddle's customer portal (cancel, card, invoices). |
+| `POST /api/billing/webhook` | Paddle's notification destination; checks the `Paddle-Signature` header. Subscribe it to `transaction.completed`, every `subscription.*` event, `adjustment.created` and `adjustment.updated`. |
+| `POST /api/billing/fake/checkout`, `…/fake/cancel` | Only with `PIANOVERSE_BILLING=fake`: buy a plan or cancel without a payment provider. |
+
+To try the whole flow locally, with any email as the sign-in and pretend payments, run `PIANOVERSE_AUTH=dev ./dev.sh` from the repository root.
 
 ## Evaluate
 

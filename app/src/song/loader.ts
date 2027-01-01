@@ -1,4 +1,6 @@
 import { ApiError, getApi } from '../api/client'
+import { productMode } from '../auth/mode'
+import { signedIn } from '../auth/session'
 import type { Song, SongSummary } from './types'
 
 export type SongLoadErrorCode = 'network' | 'unauthorized' | 'not_found' | 'schema_mismatch'
@@ -60,13 +62,26 @@ async function fromApi<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function loadSong(id: string, fetchImpl: FetchLike = (u) => fetch(u)): Promise<Song> {
+export const DEMO_ID = 'demo'
+
+// With accounts, a visitor who is not signed in has no library on the server: they get the demo that ships with the app.
+function songsApi(id?: string) {
   const api = getApi()
-  return parseSong(api ? await fromApi(() => api.getSong(id)) : await getJson(songUrl(id), fetchImpl))
+  if (!api || !productMode()) return api
+  return id === DEMO_ID || !signedIn() ? null : api
+}
+
+export async function loadStaticSong(id: string, fetchImpl: FetchLike = (u) => fetch(u)): Promise<Song> {
+  return parseSong(await getJson(songUrl(id), fetchImpl))
+}
+
+export async function loadSong(id: string, fetchImpl: FetchLike = (u) => fetch(u)): Promise<Song> {
+  const api = songsApi(id)
+  return api ? parseSong(await fromApi(() => api.getSong(id))) : loadStaticSong(id, fetchImpl)
 }
 
 export async function loadIndex(fetchImpl: FetchLike = (u) => fetch(u)): Promise<SongSummary[]> {
-  const api = getApi()
+  const api = songsApi()
   const data: unknown = api ? await fromApi(() => api.listSongs()) : await getJson('/songs/index.json', fetchImpl)
   if (!Array.isArray(data)) throw new SongLoadError('schema_mismatch')
   return data as SongSummary[]

@@ -1,5 +1,7 @@
+import { getAuth } from '../auth/client'
+import { expireSession } from '../auth/session'
 import type { SongSummary } from '../song/types'
-import type { CreateJobInput, Job } from './types'
+import type { CreateJobInput, Job, Me, PlansResponse } from './types'
 
 export interface ApiConfig {
   url: string
@@ -36,6 +38,19 @@ export interface Api {
   getJob(id: string): Promise<Job>
   createJob(input: CreateJobInput): Promise<string>
   dismissJob(id: string): Promise<void>
+  deleteSong(id: string): Promise<void>
+  getMe(): Promise<Me>
+  deleteAccount(): Promise<void>
+  getPlans(): Promise<PlansResponse>
+  openPortal(): Promise<string>
+  fakeCheckout(planId: string): Promise<void>
+  fakeCancel(): Promise<void>
+}
+
+export interface ApiOptions {
+  /** With accounts the bearer is the user's token, read per request so a refreshed one is used. */
+  token?: () => Promise<string | null>
+  onUnauthorized?: () => void
 }
 
 async function toError(res: Response): Promise<ApiError> {
@@ -50,22 +65,27 @@ async function toError(res: Response): Promise<ApiError> {
 }
 
 // The default looks up the global fetch per call, so test stubs installed later still apply.
-export function createApi(config: ApiConfig, fetchImpl: FetchLike = (input, init) => fetch(input, init)): Api {
-  const headers: Record<string, string> = config.key ? { Authorization: `Bearer ${config.key}` } : {}
+export function createApi(config: ApiConfig, fetchImpl: FetchLike = (input, init) => fetch(input, init), options: ApiOptions = {}): Api {
+  async function authorization(): Promise<Record<string, string>> {
+    const bearer = options.token ? await options.token() : config.key
+    return bearer ? { Authorization: `Bearer ${bearer}` } : {}
+  }
 
-  async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  async function send(path: string, init: RequestInit = {}, open = false): Promise<Response> {
     let res: Response
     try {
+      const headers = { ...(open ? {} : await authorization()), ...(init.headers as Record<string, string> | undefined) }
       res = await fetchImpl(`${config.url}/api${path}`, { ...init, headers })
     } catch {
       throw new ApiError('network', 0)
     }
+    if (res.status === 401 && !open) options.onUnauthorized?.()
     if (!res.ok) throw await toError(res)
     return res
   }
 
-  async function json<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await send(path, init)
+  async function json<T>(path: string, init?: RequestInit, open = false): Promise<T> {
+    const res = await send(path, init, open)
     try {
       return (await res.json()) as T
     } catch {
@@ -92,10 +112,31 @@ export function createApi(config: ApiConfig, fetchImpl: FetchLike = (input, init
     async dismissJob(jobId) {
       await send(`/jobs/${id(jobId)}`, { method: 'DELETE' })
     },
+    async deleteSong(songId) {
+      await send(`/songs/${id(songId)}`, { method: 'DELETE' })
+    },
+    getMe: () => json<Me>('/me'),
+    async deleteAccount() {
+      await send('/me', { method: 'DELETE' })
+    },
+    getPlans: () => json<PlansResponse>('/billing/plans', undefined, true),
+    async openPortal() {
+      const res = await json<{ url?: unknown }>('/billing/portal', { method: 'POST' })
+      if (typeof res.url !== 'string') throw new ApiError('bad_response', 200)
+      return res.url
+    },
+    async fakeCheckout(planId) {
+      await send('/billing/fake/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId }) })
+    },
+    async fakeCancel() {
+      await send('/billing/fake/cancel', { method: 'POST' })
+    },
   }
 }
 
 export function getApi(fetchImpl?: FetchLike): Api | null {
   const config = apiConfig()
-  return config ? createApi(config, fetchImpl) : null
+  if (!config) return null
+  const auth = getAuth()
+  return createApi(config, fetchImpl, auth ? { token: () => auth.getToken(), onUnauthorized: () => void expireSession(auth) } : {})
 }

@@ -1,6 +1,9 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
+import { songsLeft as songsLeftOf, useAccount } from '../account/store'
 import { getApi, type Api } from '../api/client'
+import { productMode } from '../auth/mode'
+import { Paywall } from '../billing/Paywall'
 import { errorText } from '../api/errorText'
 import type { Mode } from '../api/types'
 import { useLang, useMessages } from '../i18n/lang'
@@ -22,11 +25,14 @@ type Tab = 'record' | 'file'
 
 export interface NewSongProps {
   api: Api
+  /** With accounts: how many songs the user can still add. Shown next to the button that spends one. */
+  songsLeft?: number | null
+  onNoCredits?: () => void
   probe?: (file: Blob) => Promise<number | null>
   makeRecorder?: MakeRecorder
 }
 
-export function NewSong({ api, probe = probeDuration, makeRecorder }: NewSongProps) {
+export function NewSong({ api, songsLeft = null, onNoCredits, probe = probeDuration, makeRecorder }: NewSongProps) {
   const m = useMessages()
   const lang = useLang((s) => s.lang)
   const titleId = useId()
@@ -40,6 +46,10 @@ export function NewSong({ api, probe = probeDuration, makeRecorder }: NewSongPro
   const rec = recorder.state
 
   const sending = submit.state.status === 'sending'
+  const outOfSongs = submit.state.status === 'error' && submit.state.code === 'no_credits'
+  useEffect(() => {
+    if (outOfSongs) onNoCredits?.()
+  }, [outOfSongs, onNoCredits])
   // Only an error is cleared by editing; a request in flight must stay visible so no second job is sent.
   const clearError = () => {
     if (submit.state.status === 'error') submit.clear()
@@ -150,6 +160,7 @@ export function NewSong({ api, probe = probeDuration, makeRecorder }: NewSongPro
         </div>
       )}
       <div className="cta-bar">
+        {songsLeft !== null && <p className="cta-note">{m.plans.usesOne(songsLeft)}</p>}
         <button type="button" className="cta" disabled={!ready || sending} onClick={() => void send()}>
           {sending ? m.newSong.sending : m.newSong.submit}
         </button>
@@ -159,7 +170,37 @@ export function NewSong({ api, probe = probeDuration, makeRecorder }: NewSongPro
   )
 }
 
+/** With accounts, adding a song spends one: at zero the plans are shown instead, and the take is kept behind them. */
+function MeteredNewSong({ api }: { api: Api }) {
+  const me = useAccount((s) => s.me)
+  const failed = useAccount((s) => s.failed)
+  const [refused, setRefused] = useState(false)
+  const left = songsLeftOf(me)
+
+  useEffect(() => {
+    void useAccount.getState().load(api)
+  }, [api])
+  useEffect(() => {
+    if (left !== null && left > 0) setRefused(false)
+  }, [left])
+  const onNoCredits = useCallback(() => {
+    setRefused(true)
+    void useAccount.getState().load(api)
+  }, [api])
+
+  // If the balance cannot be read the recorder still opens: the server has the last word on sending.
+  if (me === null && !failed) return <div className="screen" aria-busy="true" />
+  if (left === 0 && !refused) return <Paywall api={api} />
+  return (
+    <>
+      {refused && <Paywall api={api} />}
+      <div hidden={refused}><NewSong api={api} songsLeft={left} onNoCredits={onNoCredits} /></div>
+    </>
+  )
+}
+
 export function NewSongScreen() {
   const api = useMemo(() => getApi(), [])
-  return api ? <NewSong api={api} /> : <Navigate to="/" replace />
+  if (!api) return <Navigate to="/" replace />
+  return productMode() ? <MeteredNewSong api={api} /> : <NewSong api={api} />
 }

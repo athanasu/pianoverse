@@ -8,6 +8,7 @@ class Blobs(Protocol):
     def put_file(self, key: str, path: Path, content_type: str) -> None: ...
     def get_bytes(self, key: str) -> bytes: ...
     def download(self, key: str, dest: Path) -> None: ...
+    def delete(self, key: str) -> None: ...
 
 
 class LocalBlobs:
@@ -45,3 +46,6 @@ class LocalBlobs:
         source = self._existing(key)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)

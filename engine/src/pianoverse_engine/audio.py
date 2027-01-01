@@ -13,6 +13,8 @@ MIN_SEC = 10
 MAX_SEC = 480
 SILENCE_RMS = 1e-3
 PROBE_TIMEOUT_SEC = 60
+# Uploads come from strangers: a playlist or a crafted container must not make ffmpeg open URLs.
+LOCAL_ONLY = ["-protocol_whitelist", "file,pipe"]
 
 
 def _require_ffmpeg() -> None:
@@ -33,7 +35,7 @@ def _probe_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 def _decoded_duration(path: Path) -> float:
     result = _probe_run(
-        ["ffmpeg", "-v", "error", "-nostats", "-i", str(path), "-map", "0:a:0",
+        ["ffmpeg", "-v", "error", "-nostats", *LOCAL_ONLY, "-i", str(path), "-map", "0:a:0",
          "-f", "null", "-", "-progress", "pipe:1"],
     )
     times = [line.removeprefix("out_time_us=") for line in result.stdout.splitlines()
@@ -47,7 +49,7 @@ def probe_duration(path: Path) -> float:
     """Duration of an audio file in seconds, read from its header when it has one."""
     _require_ffmpeg()
     result = _probe_run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+        ["ffprobe", "-v", "error", *LOCAL_ONLY, "-show_entries", "format=duration",
          "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
     )
     if result.returncode != 0:
@@ -73,7 +75,7 @@ def normalize(src: Path, dst: Path) -> float:
     """Convert any audio file to 44.1 kHz stereo wav; return its duration."""
     _require_ffmpeg()
     result = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", str(src),
+        ["ffmpeg", "-y", "-v", "error", *LOCAL_ONLY, "-i", str(src),
          "-ac", "2", "-ar", str(TARGET_SR), "-c:a", "pcm_s16le", str(dst)],
         capture_output=True, text=True,
     )
