@@ -149,11 +149,23 @@ def test_older_news_about_the_same_subscription_is_ignored(ledger):
     assert (stored.status, stored.period_start, stored.entitled) == ("canceled", None, False)
 
 
-def test_an_ended_old_subscription_does_not_replace_the_one_in_use(ledger):
-    _subscribe(ledger, provider_id="sub_new", event_at=NOW)
-    assert _subscribe(ledger, provider_id="sub_old", status="canceled", event_at=NOW + timedelta(hours=1)) is False
+def test_another_subscription_cannot_replace_or_end_the_one_still_paid_for(ledger):
+    _subscribe(ledger, provider_id="sub_mine", event_at=NOW)
+    assert _subscribe(ledger, provider_id="sub_other", status="canceled", event_at=NOW + timedelta(hours=1)) is False
+    assert _subscribe(ledger, provider_id="sub_other", event_at=NOW + timedelta(hours=2)) is False
+    assert ledger.get_subscription("u1").provider_id == "sub_mine"
+
+
+def test_a_new_subscription_replaces_one_whose_paid_period_is_over(ledger):
+    _subscribe(ledger, provider_id="sub_old", event_at=STARTED)
+    after_the_period = add_months(STARTED, 1) + timedelta(days=1)
+    assert _subscribe(ledger, provider_id="sub_new", started=after_the_period, event_at=after_the_period) is True
     assert ledger.get_subscription("u1").provider_id == "sub_new"
-    assert _subscribe(ledger, provider_id="sub_newer", event_at=NOW + timedelta(hours=2)) is True
+
+
+def test_a_new_subscription_replaces_a_cancelled_one(ledger):
+    _subscribe(ledger, provider_id="sub_old", status="canceled", started=None, event_at=NOW)
+    assert _subscribe(ledger, provider_id="sub_new", event_at=NOW + timedelta(hours=1)) is True
 
 
 def test_a_refunded_pack_loses_only_the_songs_not_yet_used(ledger):

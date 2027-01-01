@@ -190,6 +190,13 @@ def test_an_approved_refund_takes_back_the_unused_songs(billing, ledger):
     assert ledger.balance("u1").permanent == 1
 
 
+def test_a_chargeback_takes_the_songs_back_too(billing, ledger):
+    billing.handle_event(transaction())
+    billing.handle_event({"event_type": "adjustment.created", "data": {
+        "id": "adj_2", "action": "chargeback", "status": "approved", "transaction_id": "txn_1"}})
+    assert ledger.balance("u1").permanent == 2
+
+
 @pytest.mark.parametrize("change", [{"status": "pending_approval"}, {"status": "rejected"}, {"action": "credit"},
                                     {"action": "chargeback_warning"}])
 def test_other_adjustments_leave_the_songs_alone(billing, ledger, change):

@@ -18,6 +18,7 @@ PADDLE_API = {"sandbox": "https://sandbox-api.paddle.com", "live": "https://api.
 # Paddle's own libraries allow 5 seconds, which a slightly wrong server clock would turn into no payments
 # arriving at all. Replaying an old event inside this window is harmless: every handler is idempotent.
 SIGNATURE_TOLERANCE_SEC = 300
+MONEY_RETURNED = ("refund", "chargeback")
 FAKE_PRICES = {"pack": "€9", "monthly": "€7", "yearly": "€59"}
 
 
@@ -200,7 +201,7 @@ class Billing:
 
     def _on_adjustment(self, data: dict[str, Any]) -> None:
         adjustment_id, transaction_id = data.get("id"), data.get("transaction_id")
-        if data.get("action") != "refund" or data.get("status") != "approved":
+        if data.get("action") not in MONEY_RETURNED or data.get("status") != "approved":
             return
         if isinstance(adjustment_id, str) and isinstance(transaction_id, str):
             taken = self._ledger.revoke_unspent(f"txn:{transaction_id}", f"adj:{adjustment_id}")

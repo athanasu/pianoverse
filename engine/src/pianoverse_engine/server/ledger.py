@@ -250,8 +250,9 @@ class Ledger:
                 same = current.provider_id == record.provider_id
                 if same and current.event_at > record.event_at:
                     return False
-                if not same and current.entitled and not record.entitled:
-                    return False   # news about an old subscription must not end the one in use
+                paid_until = current.period_end if current.entitled else None
+                if not same and paid_until is not None and (not record.entitled or paid_until > record.event_at):
+                    return False   # another subscription must not replace or end the one still paid for
                 conn.execute(delete(subscriptions).where(subscriptions.c.user_id == record.user_id))
             conn.execute(insert(subscriptions).values(**vars(record)))
         return True
