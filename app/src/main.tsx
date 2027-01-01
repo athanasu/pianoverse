@@ -4,6 +4,7 @@ import { App } from './App'
 import { useLang } from './i18n/lang'
 import { applyTheme } from './styles/theme'
 import './styles/app.css'
+import './styles/learn.css'
 
 applyTheme()
 document.documentElement.lang = useLang.getState().lang

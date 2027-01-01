@@ -7,10 +7,12 @@ import { useLang, useMessages } from '../i18n/lang'
 import { keyName } from '../i18n/music'
 import { SongLoadError, loadIndex, type SongLoadErrorCode } from '../song/loader'
 import type { SongSummary } from '../song/types'
+import { LESSONS } from '../learn/course'
+import { useProgress } from '../learn/progress'
 import { formatTime } from '../player/timeline'
 import { handOff } from '../newsong/handoff'
 import { DropOverlay } from '../ui/DropOverlay'
-import { Alert, Mic, Upload } from '../ui/icons'
+import { Alert, ChevronRight, Mic, Upload } from '../ui/icons'
 import { useFileDrop } from '../ui/useFileDrop'
 import { FailedJobCard, JobCard } from './JobCards'
 
@@ -76,6 +78,24 @@ function AddSong({ onFile }: { onFile: (file: File) => void }) {
   )
 }
 
+function LearnCard() {
+  const m = useMessages()
+  const lang = useLang((s) => s.lang)
+  const done = useProgress((s) => s.done)
+  const next = LESSONS.find((lesson) => !done.includes(lesson.id))
+  const started = LESSONS.some((lesson) => done.includes(lesson.id))
+  return (
+    <Link to="/learn" className="learn-card">
+      <span className="learn-keys" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <span className="song-body">
+        <span className="learn-card-title">{m.learn.title}</span>
+        <span className="learn-card-text">{started && next ? `${m.learn.nextUp} ${next.title[lang]}` : m.learn.cardText}</span>
+      </span>
+      <ChevronRight />
+    </Link>
+  )
+}
+
 export function LibraryScreen() {
   const m = useMessages()
   const navigate = useNavigate()
@@ -132,6 +152,7 @@ export function LibraryScreen() {
         </div>
       </header>
       {api ? <AddSong onFile={addFile} /> : <p className="demo-note"><Alert /><span>{m.library.demo}</span></p>}
+      <LearnCard />
       <h2 className="section-label">{m.library.yourSongs}</h2>
       {serverDown && (
         <div className="server-down" role="alert">
