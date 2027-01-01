@@ -30,3 +30,18 @@ test('library → player → play, loop, level, speed → back → language', as
   await page.getByRole('button', { name: 'EN' }).click()
   await expect(page.getByText('Your songs')).toBeVisible()
 })
+
+test('learn: course → lesson → play the keys → progress is kept', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: /Μάθε πιάνο|Learn piano/ }).click()
+  await page.locator('.learn-hero').getByRole('link').click()
+  const next = page.locator('.cta-bar button')
+  await next.click()
+  await page.getByRole('button', { name: /^(Ντο|C) 4$/ }).click()
+  await page.getByRole('button', { name: /^(Ντο|C) 5$/ }).click()
+  await expect(page.getByRole('status')).toHaveText(/Τέλειο|Perfect/)
+  for (let i = 0; i < 3; i++) await next.click()
+  await expect(page.getByRole('heading', { name: /ολοκληρώθηκε|complete/ })).toBeVisible()
+  await page.goto('/learn')
+  await expect(page.locator('.learn-count b')).toHaveText('1')
+})
