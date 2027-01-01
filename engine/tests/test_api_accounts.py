@@ -210,7 +210,8 @@ class Everyone:
         self.fail_delete = False
 
     def authenticate(self, authorization):
-        return User((authorization or "").removeprefix("Bearer "), "ann@example.com")
+        user_id = (authorization or "").removeprefix("Bearer ")
+        return User(user_id, f"{user_id}@example.com")
 
     def delete_user(self, user_id):
         if self.fail_delete:
@@ -262,6 +263,41 @@ def test_fake_purchases_do_not_exist_with_paddle(make_server):
     plans = server.client.get("/api/billing/plans").json()
     assert (plans["provider"], plans["environment"], plans["clientToken"]) == ("paddle", "sandbox", "test_token")
     assert [p["id"] for p in plans["plans"]] == ["pack", "monthly"]
+
+
+def test_deleting_the_account_does_not_bring_the_free_songs_back(server):
+    _song(server)
+    _song(server)
+    assert server.client.delete("/api/me", headers=ANN).status_code == 204
+    assert _me(server)["credits"]["total"] == 0
+    assert upload(server.client, headers=ANN).status_code == 402
+
+
+def test_parallel_uploads_cannot_exceed_the_limit_of_songs_in_analysis(make_server):
+    release, barrier, answers = threading.Event(), threading.Barrier(6), []
+
+    def slow(src, workdir, **kwargs):
+        release.wait(10)
+        raise PipelineError("no_melody", "No melody was found.")
+
+    server = make_server(run=slow, auth="dev", billing="fake", api_key=None, free_songs=10, max_active_jobs=2)
+
+    def send() -> None:
+        barrier.wait()
+        answers.append(upload(server.client, headers=ANN).status_code)
+
+    threads = [threading.Thread(target=send) for _ in range(6)]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len(server.store.list_active_jobs()) <= 2
+        assert set(answers) <= {202, 429} and answers.count(202) <= 2
+    finally:
+        release.set()
+    assert server.runner.join_idle(10)
+    assert _me(server)["credits"]["total"] == 10
 
 
 def test_the_portal_needs_a_purchase_first(make_server):
@@ -361,7 +397,7 @@ def test_dev_accounts_come_with_fake_billing():
 
 def test_supabase_accounts_use_paddle_when_it_is_configured():
     env = {"PIANOVERSE_AUTH": "supabase", "PIANOVERSE_HOST": "0.0.0.0", "SUPABASE_URL": "https://x.supabase.co",
-           "SUPABASE_ANON_KEY": "anon"}
+           "SUPABASE_ANON_KEY": "anon", "SUPABASE_SERVICE_KEY": "service"}
     assert Settings.from_env(env).billing == "none"
     settings = Settings.from_env({**env, "PADDLE_API_KEY": "key", "PADDLE_WEBHOOK_SECRET": "secret",
                                   "PADDLE_CLIENT_TOKEN": "live_token", "PADDLE_ENV": "live",
@@ -376,9 +412,9 @@ def test_supabase_accounts_use_paddle_when_it_is_configured():
     {"PIANOVERSE_AUTH": "supabase", "PIANOVERSE_BILLING": "fake", "PIANOVERSE_HOST": "0.0.0.0",
      "SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": "anon"},
     {"PIANOVERSE_BILLING": "fake"},
-    {"PIANOVERSE_AUTH": "supabase", "SUPABASE_URL": "https://x.supabase.co"},
+    {"PIANOVERSE_AUTH": "supabase", "SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": "anon"},
     {"PIANOVERSE_AUTH": "supabase", "SUPABASE_URL": "https://x.supabase.co", "SUPABASE_ANON_KEY": "anon",
-     "PADDLE_API_KEY": "key"},
+     "SUPABASE_SERVICE_KEY": "service", "PADDLE_API_KEY": "key"},
     {"PIANOVERSE_AUTH": "dev", "PADDLE_ENV": "production"},
     {"PIANOVERSE_AUTH": "dev", "PIANOVERSE_FREE_SONGS": "-1"},
 ])

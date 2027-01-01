@@ -74,8 +74,10 @@ class Settings:
                              "they let anyone sign in as anyone and pay nothing")
         if billing != "none" and auth == "none":
             raise ValueError("PIANOVERSE_BILLING needs accounts: set PIANOVERSE_AUTH")
-        if auth == "supabase" and not (get("SUPABASE_URL") and get("SUPABASE_ANON_KEY")):
-            raise ValueError("PIANOVERSE_AUTH=supabase needs SUPABASE_URL and SUPABASE_ANON_KEY")
+        if auth == "supabase" and not (get("SUPABASE_URL") and get("SUPABASE_ANON_KEY")
+                                       and get("SUPABASE_SERVICE_KEY")):
+            raise ValueError(
+                "PIANOVERSE_AUTH=supabase needs SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_KEY")
         paddle_webhook_secret, paddle_client_token = get("PADDLE_WEBHOOK_SECRET"), get("PADDLE_CLIENT_TOKEN")
         if billing == "paddle" and not (paddle_api_key and paddle_webhook_secret and paddle_client_token):
             raise ValueError(

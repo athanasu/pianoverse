@@ -344,6 +344,10 @@ def create_app(settings: Settings, store: Store, blobs: Blobs, runner: Runner, *
             job = store.create_job(title=title, mode=mode, source=source, duration_sec=round(duration, 3),
                                    audio_key="", user_id=user.id)
             if settings.accounts:
+                # Again, now that this job is counted: parallel uploads all pass the check made before reading.
+                if len(store.list_active_jobs(user.id)) > settings.max_active_jobs:
+                    store.delete_job(job.id)
+                    raise ApiError(429, "too_many_jobs", "Wait for the songs being analysed to finish.")
                 try:
                     ledger.spend(user.id, credit_ref(job.id))
                 except NoCredits:

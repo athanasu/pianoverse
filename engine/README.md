@@ -60,11 +60,10 @@ uv run pianoverse-reanalyze 24a25c36f184    # only these ids
 | `PIANOVERSE_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API. |
 | `PIANOVERSE_RUNNER` | `local` | `local` runs jobs one at a time on a thread in the server. |
 | `PIANOVERSE_AUTH` | `none` | Who may use the API. `none`: one local user behind `PIANOVERSE_API_KEY`, no limits. `dev`: accounts without an identity provider (`Bearer dev:<email>`), only on `127.0.0.1`. `supabase`: the bearer is a Supabase access token. |
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | none | Needed by `PIANOVERSE_AUTH=supabase` to ask Supabase who a token belongs to. |
-| `SUPABASE_SERVICE_KEY` | none | Lets "delete my account" remove the sign-in too. |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` | none | All three are needed by `PIANOVERSE_AUTH=supabase`: the first two to ask Supabase who a token belongs to, the service key so that "delete my account" removes the sign-in too. |
 | `PIANOVERSE_BILLING` | by auth | `none`, `fake` (pretend payments, only on `127.0.0.1`; the default with `dev`) or `paddle` (the default with `supabase` once `PADDLE_API_KEY` is set). |
 | `PADDLE_ENV` | `sandbox` | `sandbox` or `live`. |
-| `PADDLE_API_KEY` / `PADDLE_WEBHOOK_SECRET` / `PADDLE_CLIENT_TOKEN` | none | All three are needed by `PIANOVERSE_BILLING=paddle`: the API key (customer portal, cancelling on account deletion), the secret of the notification destination, and the public Paddle.js token. |
+| `PADDLE_API_KEY` / `PADDLE_WEBHOOK_SECRET` / `PADDLE_CLIENT_TOKEN` | none | All three are needed by `PIANOVERSE_BILLING=paddle`: the API key (read a customer's email, open the customer portal, cancel on account deletion), the secret of the notification destination, and the public Paddle.js token. |
 | `PADDLE_PRICE_PACK` / `PADDLE_PRICE_MONTHLY` / `PADDLE_PRICE_YEARLY` | none | Price ids (`pri_…`) of the three plans. A plan without one is not offered. |
 | `PIANOVERSE_FREE_SONGS` / `PIANOVERSE_PACK_SONGS` / `PIANOVERSE_MONTHLY_SONGS` | `2` / `10` / `30` | Songs a new account gets, songs in a pack, and songs per month of a subscription. |
 | `PIANOVERSE_MAX_ACTIVE_JOBS` | `2` | How many songs one account may have in analysis at once. |

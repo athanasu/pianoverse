@@ -137,7 +137,7 @@ PIANOVERSE_AUTH=dev ./dev.sh
 2. **Supabase Auth:** Authentication → Providers: Email (magic link) και Google. URL Configuration: Site URL = το domain του app. Κλειδιά: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY` στον server· `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` στο app.
 3. **Paddle, πρώτα sandbox** (sandbox-vendors.paddle.com):
    - Catalog: ένα προϊόν με τρεις τιμές: πακέτο (one-time), μηνιαία, ετήσια → `PADDLE_PRICE_PACK`, `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY`. Προτεινόμενες τιμές: 9 €, 7 €, 59 €.
-   - Developer tools → Authentication: client-side token → `PADDLE_CLIENT_TOKEN`· API key με δικαιώματα `customer_portal_session.write` και `subscription.write` → `PADDLE_API_KEY`.
+   - Developer tools → Authentication: client-side token → `PADDLE_CLIENT_TOKEN`· API key με δικαιώματα `customer.read`, `customer_portal_session.write` και `subscription.write` → `PADDLE_API_KEY`.
    - Developer tools → Notifications: προορισμός `https://<api>/api/billing/webhook` με τα γεγονότα `transaction.completed`, όλα τα `subscription.*`, `adjustment.created`, `adjustment.updated` → το μυστικό του στο `PADDLE_WEBHOOK_SECRET`.
    - Checkout settings: default payment link = το domain του app.
 4. **Server:** `PIANOVERSE_AUTH=supabase`, `PADDLE_ENV=sandbox` και τα παραπάνω κλειδιά (όλα στο [engine/README.md](../engine/README.md#server)). **App:** `VITE_AUTH=supabase`, `VITE_AUTH_GOOGLE=1`, `VITE_LEGAL_NAME`, `VITE_CONTACT_EMAIL`.
@@ -149,7 +149,7 @@ PIANOVERSE_AUTH=dev ./dev.sh
 - Πνευματικά δικαιώματα: το app φτιάχνει διασκευές από ήχο που ανεβάζει ο χρήστης. Οι όροι του ζητούν να έχει δικαίωμα χρήσης και περιορίζουν τις διασκευές σε προσωπική μελέτη, αλλά αυτό είναι νομικό ρίσκο που πρέπει να το δει δικηγόρος πριν από διαφήμιση με ονόματα τραγουδιών.
 - Οι αγορές μέσα από εφαρμογές iOS/Android θέλουν το billing της Apple/Google· το Paddle καλύπτει μόνο το web.
 
-**Πώς δουλεύουν οι μονάδες** (`engine/src/pianoverse_engine/server/ledger.py`): καθολικό `credit_entries` με μοναδικό `ref`, άρα κάθε χρέωση, δώρο ή επιστροφή γράφεται το πολύ μία φορά. Η μονάδα δεσμεύεται όταν γίνει δεκτό το upload και επιστρέφεται αν η ανάλυση αποτύχει ή διακοπεί. Η συνδρομή μετράει μόνο όσο είναι `active`/`trialing`· σε `past_due` (απέτυχε η πληρωμή) σταματούν τα νέα τραγούδια της μέχρι να πληρωθεί.
+**Πώς δουλεύουν οι μονάδες** (`engine/src/pianoverse_engine/server/ledger.py`): καθολικό `credit_entries` με μοναδικό `ref`, άρα κάθε χρέωση, δώρο ή επιστροφή γράφεται το πολύ μία φορά. Η μονάδα δεσμεύεται όταν γίνει δεκτό το upload και επιστρέφεται αν η ανάλυση αποτύχει ή διακοπεί. Τα δωρεάν τραγούδια δίνονται μία φορά ανά email, και μετά από διαγραφή λογαριασμού (κρατιέται μόνο ένα αποτύπωμα SHA-256 του email). Η συνδρομή μετράει μόνο όσο είναι `active`/`trialing`· σε `past_due` (απέτυχε η πληρωμή) σταματούν τα νέα τραγούδια της μέχρι να πληρωθεί.
 
 ## 5. Επόμενο: cloud (tasks 10–11 του πλάνου)
 

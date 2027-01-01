@@ -25,14 +25,17 @@ def signature(body: bytes, timestamp: int, secret: str = SECRET) -> str:
 
 
 class Paddle:
-    """Stands in for Paddle's API and records what it was asked."""
+    """Stands in for Paddle's API and records what it was asked. Every customer has `email`."""
 
-    def __init__(self, status: int = 201, data=None):
+    def __init__(self, status: int = 201, data=None, email: str | None = "ann@example.com"):
         self.status = status
         self.data = data
+        self.email = email
         self.calls: list[tuple[str, str, dict[str, str], dict]] = []
 
     def __call__(self, method, url, headers, body=None):
+        if method == "GET":
+            return 200, {"data": {"email": self.email}}
         self.calls.append((method, url, headers, body))
         return self.status, {"data": self.data}
 
@@ -81,7 +84,7 @@ def test_any_of_several_signatures_may_match():
 
 
 @pytest.mark.parametrize("header", [
-    None, "", "ts=1000", "h1=abc", "ts=abc;h1=abc", f"ts=1000;h1={signature(b'{}', 1000, 'other')}",
+    None, "", "ts=1000", "h1=abc", "ts=abc;h1=abc", "ts=1000;h1=é", f"ts=1000;h1={signature(b'{}', 1000, 'other')}",
     f"ts=1001;h1={signature(b'{}', 1000)}",
 ])
 def test_a_wrong_or_malformed_signature_is_refused(header):
@@ -125,6 +128,27 @@ def test_a_completed_pack_purchase_adds_its_songs_once(billing, ledger):
 def test_a_subscription_payment_adds_no_permanent_songs(billing, ledger):
     billing.handle_event(transaction(price="pri_month"))
     assert ledger.balance("u1").permanent == 2
+
+
+def test_a_customer_with_someone_elses_email_is_never_linked(tmp_path, ledger):
+    paddle = Paddle(email="victim@example.com",
+                    data={"urls": {"general": {"overview": "https://portal.example/victim"}}})
+    billing = Billing(make_settings(tmp_path, **PADDLE), ledger, paddle=PaddleApi("key", "sandbox", send=paddle))
+    billing.handle_event(transaction(customer="ctm_victim"))
+    assert ledger.balance("u1").permanent == 12
+    assert ledger.get_account("u1").billing_customer_id is None
+    with pytest.raises(NoCustomer):
+        billing.portal_url("u1")
+
+
+def test_a_customer_is_not_linked_while_paddle_cannot_confirm_the_email(tmp_path, ledger):
+    def down(method, url, headers, body=None):
+        raise OSError("no route")
+
+    billing = Billing(make_settings(tmp_path, **PADDLE), ledger, paddle=PaddleApi("key", "sandbox", send=down))
+    billing.handle_event(transaction())
+    assert ledger.balance("u1").permanent == 12
+    assert ledger.get_account("u1").billing_customer_id is None
 
 
 def test_a_purchase_without_our_user_id_is_matched_by_customer(billing, ledger):
@@ -190,6 +214,15 @@ def test_an_approved_refund_takes_back_the_unused_songs(billing, ledger):
     assert ledger.balance("u1").permanent == 1
 
 
+def test_several_refunds_of_one_pack_never_eat_another_pack(billing, ledger):
+    billing.handle_event(transaction("txn_1"))
+    billing.handle_event(transaction("txn_2"))
+    for adjustment in ("adj_1", "adj_2"):
+        billing.handle_event({"event_type": "adjustment.created", "data": {
+            "id": adjustment, "action": "refund", "status": "approved", "transaction_id": "txn_1"}})
+    assert ledger.balance("u1").permanent == 12
+
+
 def test_a_chargeback_takes_the_songs_back_too(billing, ledger):
     billing.handle_event(transaction())
     billing.handle_event({"event_type": "adjustment.created", "data": {
@@ -240,9 +273,14 @@ def test_deleting_an_account_cancels_its_subscription_at_once(tmp_path, ledger):
     billing.cancel_now("u1")
     assert paddle.calls == []
     billing.handle_event(subscription())
+    billing.handle_event(subscription(subscription_id="sub_2", price="pri_year"))
+    billing.handle_event(subscription("subscription.canceled", subscription_id="sub_3", status="canceled",
+                                      period=False))
     billing.cancel_now("u1")
-    assert paddle.calls == [("POST", "https://sandbox-api.paddle.com/subscriptions/sub_1/cancel",
-                             {"Authorization": "Bearer key"}, {"effective_from": "immediately"})]
+    assert sorted(call[1] for call in paddle.calls) == [
+        "https://sandbox-api.paddle.com/subscriptions/sub_1/cancel",
+        "https://sandbox-api.paddle.com/subscriptions/sub_2/cancel"]
+    assert paddle.calls[0][2:] == ({"Authorization": "Bearer key"}, {"effective_from": "immediately"})
 
 
 def test_an_already_cancelled_subscription_is_not_cancelled_again(tmp_path, ledger):

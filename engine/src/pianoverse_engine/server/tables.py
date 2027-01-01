@@ -62,10 +62,17 @@ credit_entries = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
+# Kept when an account is deleted, so deleting and signing up again does not hand out the free songs twice.
+gift_claims = Table(
+    "gift_claims", metadata,
+    Column("claimant", String(64), primary_key=True),
+    Column("claimed_at", DateTime(timezone=True), nullable=False),
+)
+
 subscriptions = Table(
     "subscriptions", metadata,
-    Column("user_id", String(64), primary_key=True),
-    Column("provider_id", String(64), nullable=False, index=True),
+    Column("provider_id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False, index=True),
     Column("plan", String(16), nullable=False),
     Column("status", String(16), nullable=False),
     Column("period_start", DateTime(timezone=True), nullable=True),

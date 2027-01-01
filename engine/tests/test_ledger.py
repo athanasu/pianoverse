@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from pianoverse_engine.server.ledger import (
-    Ledger, NoCredits, SubscriptionRecord, add_months, usage_window,
+    Ledger, NoCredits, SubscriptionRecord, add_months, gift_claimant, usage_window,
 )
 from pianoverse_engine.server.store import Store
 
@@ -55,6 +55,23 @@ def test_a_changed_email_is_stored_without_another_gift(ledger):
     ledger.ensure_account("u1", "old@example.com")
     assert ledger.ensure_account("u1", "new@example.com").email == "new@example.com"
     assert ledger.balance("u1").total == 2
+
+
+def test_the_gift_is_not_given_again_after_deleting_the_account(ledger):
+    ledger.ensure_account("u1", "Ann@Example.com")
+    ledger.spend("u1", "job:a")
+    ledger.delete_user("u1")
+    ledger.ensure_account("u1", "ann@example.com")
+    ledger.ensure_account("u2", " ann@example.com ")
+    assert (ledger.balance("u1").total, ledger.balance("u2").total) == (0, 0)
+    ledger.ensure_account("u3", "bob@example.com")
+    assert ledger.balance("u3").total == 2
+
+
+def test_the_gift_is_remembered_by_a_fingerprint_not_the_email():
+    assert gift_claimant("u1", "Ann@Example.com") == gift_claimant("u2", "ann@example.com")
+    assert "ann" not in gift_claimant("u1", "ann@example.com")
+    assert gift_claimant("u1", None) != gift_claimant("u2", None)
 
 
 def test_no_free_songs_when_the_gift_is_zero(tmp_path):
@@ -149,23 +166,22 @@ def test_older_news_about_the_same_subscription_is_ignored(ledger):
     assert (stored.status, stored.period_start, stored.entitled) == ("canceled", None, False)
 
 
-def test_another_subscription_cannot_replace_or_end_the_one_still_paid_for(ledger):
-    _subscribe(ledger, provider_id="sub_mine", event_at=NOW)
-    assert _subscribe(ledger, provider_id="sub_other", status="canceled", event_at=NOW + timedelta(hours=1)) is False
-    assert _subscribe(ledger, provider_id="sub_other", event_at=NOW + timedelta(hours=2)) is False
-    assert ledger.get_subscription("u1").provider_id == "sub_mine"
+def test_each_subscription_is_tracked_on_its_own(ledger):
+    ledger.ensure_account("u1", None)
+    _subscribe(ledger, provider_id="sub_month", event_at=NOW)
+    _subscribe(ledger, provider_id="sub_year", plan="yearly", event_at=NOW + timedelta(hours=1))
+    assert {sub.provider_id for sub in ledger.list_subscriptions("u1")} == {"sub_month", "sub_year"}
+    _subscribe(ledger, provider_id="sub_month", status="canceled", started=None, event_at=NOW + timedelta(hours=2))
+    current = ledger.get_subscription("u1")
+    assert (current.provider_id, current.plan, current.entitled) == ("sub_year", "yearly", True)
+    assert ledger.balance("u1", NOW).subscription.remaining == 3
 
 
-def test_a_new_subscription_replaces_one_whose_paid_period_is_over(ledger):
-    _subscribe(ledger, provider_id="sub_old", event_at=STARTED)
-    after_the_period = add_months(STARTED, 1) + timedelta(days=1)
-    assert _subscribe(ledger, provider_id="sub_new", started=after_the_period, event_at=after_the_period) is True
-    assert ledger.get_subscription("u1").provider_id == "sub_new"
-
-
-def test_a_new_subscription_replaces_a_cancelled_one(ledger):
-    _subscribe(ledger, provider_id="sub_old", status="canceled", started=None, event_at=NOW)
-    assert _subscribe(ledger, provider_id="sub_new", event_at=NOW + timedelta(hours=1)) is True
+def test_the_subscription_shown_is_the_latest_when_none_gives_songs(ledger):
+    _subscribe(ledger, provider_id="sub_a", status="canceled", started=None, event_at=NOW)
+    _subscribe(ledger, provider_id="sub_b", status="past_due", event_at=NOW + timedelta(hours=1))
+    assert ledger.get_subscription("u1").provider_id == "sub_b"
+    assert ledger.get_subscription("nobody") is None
 
 
 def test_a_refunded_pack_loses_only_the_songs_not_yet_used(ledger):
@@ -173,10 +189,44 @@ def test_a_refunded_pack_loses_only_the_songs_not_yet_used(ledger):
     ledger.grant("u1", 10, "pack", "txn:1")
     for n in range(5):
         ledger.spend("u1", f"job:{n}")
-    assert ledger.revoke_unspent("txn:1", "adj:1") == 7
-    assert ledger.revoke_unspent("txn:1", "adj:1") == 0
-    assert ledger.revoke_unspent("txn:unknown", "adj:2") == 0
+    assert ledger.revoke_unspent("txn:1") == 7
+    assert ledger.revoke_unspent("txn:1") == 0
+    assert ledger.revoke_unspent("txn:unknown") == 0
     assert ledger.balance("u1").permanent == 0
+
+
+def test_refunding_a_used_up_pack_leaves_a_later_pack_alone(ledger):
+    ledger.ensure_account("u1", None)
+    ledger.grant("u1", 10, "pack", "txn:1")
+    for n in range(12):
+        ledger.spend("u1", f"job:{n}")
+    ledger.grant("u1", 10, "pack", "txn:2")
+    assert ledger.revoke_unspent("txn:1") == 0
+    assert ledger.balance("u1").permanent == 10
+    ledger.spend("u1", "job:x")
+    ledger.refund("job:x")
+    assert ledger.revoke_unspent("txn:2") == 10
+    assert ledger.balance("u1").permanent == 0
+
+
+def test_songs_use_up_the_oldest_grant_first(ledger):
+    ledger.ensure_account("u1", None)
+    ledger.grant("u1", 10, "pack", "txn:1")
+    ledger.grant("u1", 10, "pack", "txn:2")
+    for n in range(5):
+        ledger.spend("u1", f"job:{n}")
+    assert ledger.revoke_unspent("txn:2") == 10
+    assert ledger.revoke_unspent("txn:1") == 7
+    assert ledger.balance("u1").permanent == 0
+
+
+def test_a_period_that_starts_slightly_in_the_future_still_counts_spending(ledger):
+    ledger.ensure_account("u1", None)
+    _subscribe(ledger, started=NOW + timedelta(minutes=5))
+    for job in "abc":
+        ledger.spend("u1", f"job:{job}", NOW)
+    assert ledger.balance("u1", NOW).subscription.remaining == 0
+    assert ledger.balance("u1", NOW + timedelta(minutes=10)).subscription.remaining == 0
 
 
 def test_customers_are_linked_and_found(ledger):

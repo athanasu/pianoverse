@@ -34,7 +34,8 @@
 - `jobs.user_id`, `songs.user_id` (προεπιλογή `local`). Οι υπάρχουσες βάσεις SQLite παίρνουν τη στήλη στην εκκίνηση.
 - `accounts`: `user_id` (PK), `email`, `billing_customer_id`, `created_at`, `updated_at`.
 - `credit_entries` (καθολικό): `id`, `user_id`, `amount` (+/−), `bucket` (`permanent` | `subscription`), `reason` (`free` | `pack` | `job` | `job_refund` | `pack_refund`), `ref` (μοναδικό: κάνει κάθε εγγραφή idempotent), `created_at`.
-- `subscriptions`: `user_id` (PK), `provider_id`, `plan`, `status`, `period_start`, `period_end`, `next_billed_at`, `cancel_at`, `event_at`.
+- `subscriptions`: `provider_id` (PK), `user_id`, `plan`, `status`, `period_start`, `period_end`, `next_billed_at`, `cancel_at`, `event_at`. Μία γραμμή ανά συνδρομή του Paddle· για τον χρήστη μετράει όποια δίνει τραγούδια τώρα, αλλιώς η πιο πρόσφατη.
+- `gift_claims`: `claimant` (PK, SHA-256 του email), `claimed_at`. Μένει και μετά τη διαγραφή του λογαριασμού, ώστε τα δωρεάν τραγούδια να δίνονται μία φορά ανά email.
 
 **Υπόλοιπο:**
 - Μόνιμες μονάδες = άθροισμα του `permanent` (δώρο εγγραφής, πακέτα, ξοδέματα).
@@ -100,7 +101,8 @@
 - **Webhook:** `Paddle-Signature: ts=…;h1=…`, HMAC-SHA256 του `ts:raw_body` με το μυστικό του προορισμού. Κάθε χειρισμός είναι idempotent (το `ref` του καθολικού είναι μοναδικό), άρα ένα γεγονός που έρχεται δύο φορές δεν αλλάζει τίποτα· γεγονότα συνδρομής παλαιότερα από το αποθηκευμένο `occurred_at` αγνοούνται (η σειρά παράδοσης δεν είναι εγγυημένη).
   - `transaction.completed`: για κάθε γραμμή με την τιμή του πακέτου, `+songs × quantity` μόνιμες μονάδες (`ref = txn:<id>`). Ο χρήστης βρίσκεται από το `custom_data.user_id`, αλλιώς από το `customer_id`.
   - `subscription.*`: ενημερώνει τη γραμμή `subscriptions` (πλάνο από το price id, `status`, περίοδος, `next_billed_at`, προγραμματισμένη ακύρωση).
-  - `adjustment.created|updated` με `action=refund`, `status=approved`: αφαιρεί όσες μονάδες του πακέτου δεν έχουν ξοδευτεί.
+  - `adjustment.created|updated` με `action=refund` ή `chargeback` και `status=approved`: αφαιρεί, μία φορά ανά αγορά, όσες μονάδες **εκείνου** του πακέτου δεν έχουν ξοδευτεί (τα τραγούδια καταναλώνουν πρώτα την παλαιότερη χορήγηση).
+  - Ο πελάτης του Paddle συνδέεται με τον λογαριασμό (για την πύλη) μόνο αν έχει το ίδιο email: το checkout τρέχει στον browser του αγοραστή, που μπορεί να γράψει email άλλου.
 - **Πύλη πελάτη:** `POST /customers/{id}/portal-sessions` → `data.urls.general.overview`.
 - Οι τιμές που ισχύουν είναι του server (price id → πλάνο)· ο client δεν στέλνει ποτέ ποσά ή μονάδες.
 
@@ -123,6 +125,7 @@
 ## 7. Ασφάλεια
 
 - Κάθε ερώτημα φιλτράρει με `user_id`· τα αρχεία είναι προσβάσιμα μόνο μέσω του API.
+- Το όριο των 2 ταυτόχρονων αναλύσεων ελέγχεται ξανά αφού μετρηθεί το νέο job, ώστε να ισχύει και σε παράλληλα uploads.
 - Το token του Supabase ελέγχεται με `GET {SUPABASE_URL}/auth/v1/user` και κρατιέται 60″ στη μνήμη (δουλεύει με κάθε είδος κλειδιού υπογραφής, και ένας διαγραμμένος χρήστης κόβεται μέσα σε 1′).
 - `dev` και `fake` αρνούνται να ξεκινήσουν αν ο server δεν ακούει στο `127.0.0.1`.
 - `ffmpeg`/`ffprobe` με `-protocol_whitelist file,pipe`: ένα ανεβασμένο αρχείο δεν μπορεί να ζητήσει URL ή άλλα αρχεία.

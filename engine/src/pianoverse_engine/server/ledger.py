@@ -4,6 +4,7 @@ A song costs one credit. Credits come from two places: permanent ones (the sign-
 subscription's monthly allowance, which is spent first because it does not carry over.
 """
 import calendar
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -11,10 +12,12 @@ from sqlalchemy import Connection, Engine, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .store import utcnow
-from .tables import accounts, credit_entries, subscriptions
+from .tables import accounts, credit_entries, gift_claims, subscriptions
 
 PERMANENT = "permanent"
 SUBSCRIPTION = "subscription"
+GRANT_REASONS = ("free", "pack")
+JOB_REASONS = ("job", "job_refund")
 ENTITLED_STATUSES = ("active", "trialing")
 
 
@@ -52,6 +55,7 @@ class SubscriptionRecord:
 class Allowance:
     remaining: int
     allowance: int
+    started_at: datetime
     resets_at: datetime
 
 
@@ -78,6 +82,13 @@ def usage_window(period_start: datetime, now: datetime) -> tuple[datetime, datet
     if months and add_months(period_start, months) > now:
         months -= 1
     return add_months(period_start, months), add_months(period_start, months + 1)
+
+
+def gift_claimant(user_id: str, email: str | None) -> str:
+    """Who a sign-up gift is recorded against: a fingerprint of the email, which outlives the account."""
+    if email is None:
+        return hashlib.sha256(f"user:{user_id}".encode()).hexdigest()
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -113,7 +124,10 @@ class Ledger:
                 if existing is None:
                     conn.execute(insert(accounts).values(user_id=user_id, email=email, billing_customer_id=None,
                                                          created_at=now, updated_at=now))
-                    if self._free_songs > 0:
+                    claimant = gift_claimant(user_id, email)
+                    claimed = conn.execute(select(gift_claims).where(gift_claims.c.claimant == claimant)).first()
+                    if self._free_songs > 0 and claimed is None:
+                        conn.execute(insert(gift_claims).values(claimant=claimant, claimed_at=now))
                         self._add(conn, user_id, self._free_songs, PERMANENT, "free", f"free:{user_id}", now)
                 else:
                     conn.execute(update(accounts).where(accounts.c.user_id == user_id)
@@ -154,8 +168,7 @@ class Ledger:
         total = func.coalesce(func.sum(entries.amount), 0)
         permanent = conn.execute(
             select(total).where((entries.user_id == user_id) & (entries.bucket == PERMANENT))).scalar_one()
-        row = conn.execute(select(subscriptions).where(subscriptions.c.user_id == user_id)).mappings().first()
-        subscription = _subscription(row) if row else None
+        subscription = self._current_subscription(conn, user_id)
         if subscription is None or not subscription.entitled:
             return Balance(permanent=permanent, subscription=None)
         assert subscription.period_start is not None
@@ -165,7 +178,8 @@ class Ledger:
             & (entries.created_at >= start) & (entries.created_at < end))).scalar_one()
         remaining = max(self._monthly_songs - max(spent, 0), 0)
         return Balance(permanent=permanent,
-                       subscription=Allowance(remaining=remaining, allowance=self._monthly_songs, resets_at=end))
+                       subscription=Allowance(remaining=remaining, allowance=self._monthly_songs,
+                                              started_at=start, resets_at=end))
 
     def spend(self, user_id: str, ref: str, now: datetime | None = None) -> None:
         """Take one credit for `ref`; raises NoCredits when there is none."""
@@ -173,13 +187,14 @@ class Ledger:
         with self._engine.begin() as conn:
             self._lock(conn, user_id, now)
             balance = self._balance(conn, user_id, now)
-            if balance.subscription is not None and balance.subscription.remaining > 0:
-                bucket = SUBSCRIPTION
+            allowance = balance.subscription
+            if allowance is not None and allowance.remaining > 0:
+                # A period can start a moment after our clock; dated inside it, the spend still counts.
+                self._add(conn, user_id, -1, SUBSCRIPTION, "job", ref, max(now, allowance.started_at))
             elif balance.permanent > 0:
-                bucket = PERMANENT
+                self._add(conn, user_id, -1, PERMANENT, "job", ref, now)
             else:
                 raise NoCredits(user_id)
-            self._add(conn, user_id, -1, bucket, "job", ref, now)
 
     def refund(self, ref: str) -> None:
         """Give back the credit spent for `ref`, once. Does nothing when nothing was spent."""
@@ -202,8 +217,8 @@ class Ledger:
             return False
         return True
 
-    def revoke_unspent(self, granted_ref: str, ref: str) -> int:
-        """Take back what is left of an earlier grant (a refunded pack); returns how many credits went."""
+    def revoke_unspent(self, granted_ref: str) -> int:
+        """Take back what is left of an earlier grant (a refunded pack), once; returns how many credits went."""
         now = utcnow()
         try:
             with self._engine.begin() as conn:
@@ -212,11 +227,27 @@ class Ledger:
                 if granted is None:
                     return 0
                 self._lock(conn, granted["user_id"], now)
-                left = min(granted["amount"], max(self._balance(conn, granted["user_id"], now).permanent, 0))
-                self._add(conn, granted["user_id"], -left, PERMANENT, "pack_refund", ref, now)
+                left = self._unspent(conn, granted["user_id"]).get(granted_ref, 0)
+                self._add(conn, granted["user_id"], -left, PERMANENT, "pack_refund", f"revoke:{granted_ref}", now)
                 return left
         except IntegrityError:
             return 0
+
+    @staticmethod
+    def _unspent(conn: Connection, user_id: str) -> dict[str, int]:
+        """How much of each permanent grant is left, when songs use up the oldest grant first."""
+        rows = conn.execute(select(credit_entries).where(
+            (credit_entries.c.user_id == user_id) & (credit_entries.c.bucket == PERMANENT)
+        ).order_by(credit_entries.c.id)).mappings().all()
+        revoked = {row["ref"].removeprefix("revoke:"): -row["amount"] for row in rows if row["reason"] == "pack_refund"}
+        used = -sum(row["amount"] for row in rows if row["reason"] in JOB_REASONS)
+        left: dict[str, int] = {}
+        for row in rows:
+            if row["reason"] in GRANT_REASONS:
+                available = row["amount"] - revoked.get(row["ref"], 0)
+                left[row["ref"]] = available - min(used, available)
+                used -= min(used, available)
+        return left
 
     @staticmethod
     def _lock(conn: Connection, user_id: str, now: datetime) -> None:
@@ -230,23 +261,30 @@ class Ledger:
                                                    ref=ref, created_at=now))
 
     def get_subscription(self, user_id: str) -> SubscriptionRecord | None:
+        """The subscription that counts for this user: the one giving songs now, else the latest one."""
         with self._engine.connect() as conn:
-            row = conn.execute(select(subscriptions).where(subscriptions.c.user_id == user_id)).mappings().first()
-        return _subscription(row) if row else None
+            return self._current_subscription(conn, user_id)
+
+    def list_subscriptions(self, user_id: str) -> list[SubscriptionRecord]:
+        with self._engine.connect() as conn:
+            return self._subscriptions(conn, user_id)
+
+    @staticmethod
+    def _subscriptions(conn: Connection, user_id: str) -> list[SubscriptionRecord]:
+        rows = conn.execute(select(subscriptions).where(subscriptions.c.user_id == user_id)).mappings()
+        return [_subscription(row) for row in rows]
+
+    def _current_subscription(self, conn: Connection, user_id: str) -> SubscriptionRecord | None:
+        owned = self._subscriptions(conn, user_id)
+        return max(owned, key=lambda sub: (sub.entitled, sub.event_at, sub.provider_id), default=None)
 
     def save_subscription(self, record: SubscriptionRecord) -> bool:
-        """Store the subscription's latest state; False when what is stored is newer or must win."""
+        """Store a subscription's latest state; False when a newer event about it was already stored."""
+        same = subscriptions.c.provider_id == record.provider_id
         with self._engine.begin() as conn:
-            row = conn.execute(
-                select(subscriptions).where(subscriptions.c.user_id == record.user_id)).mappings().first()
-            if row is not None:
-                current = _subscription(row)
-                same = current.provider_id == record.provider_id
-                if same and current.event_at > record.event_at:
-                    return False
-                paid_until = current.period_end if current.entitled else None
-                if not same and paid_until is not None and (not record.entitled or paid_until > record.event_at):
-                    return False   # another subscription must not replace or end the one still paid for
-                conn.execute(delete(subscriptions).where(subscriptions.c.user_id == record.user_id))
+            row = conn.execute(select(subscriptions).where(same)).mappings().first()
+            if row is not None and _subscription(row).event_at > record.event_at:
+                return False
+            conn.execute(delete(subscriptions).where(same))
             conn.execute(insert(subscriptions).values(**vars(record)))
         return True
