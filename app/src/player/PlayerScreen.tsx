@@ -10,7 +10,7 @@ import { ChordCard } from './ChordCard'
 import { ChordLane } from './ChordLane'
 import { Controls } from './Controls'
 import { useClockPlaying, usePiano, useWakeLock } from './hooks'
-import { keyboardRange } from './keyboard'
+import { FULL_KEYBOARD, keyboardRange } from './keyboard'
 import { PianoRoll } from './PianoRoll'
 import { usePlayer } from './store'
 import { TopBar } from './TopBar'
@@ -21,17 +21,18 @@ function Player({ song }: { song: Song }) {
   const clock = useMemo(() => new TransportClock(song.durationSec), [song])
   const levels = useMemo(() => availableLevels(song), [song])
 
-  const { level, hands, speed, loop, card } = usePlayer(
-    useShallow((s) => ({ level: s.level, hands: s.hands, speed: s.speed, loop: s.loop, card: s.card })),
+  const { level, hands, speed, loop, card, allKeys } = usePlayer(
+    useShallow((s) => ({ level: s.level, hands: s.hands, speed: s.speed, loop: s.loop, card: s.card, allKeys: s.allKeys })),
   )
   const notes = song.arrangements[level]?.notes ?? []
   const notesRef = useRef(notes)
   notesRef.current = notes
 
-  const [lo, hi] = useMemo(
+  const songRange = useMemo(
     () => keyboardRange(Object.values(song.arrangements).flatMap((a) => a?.notes.map((n) => n.pitch) ?? [])),
     [song],
   )
+  const [lo, hi] = allKeys ? FULL_KEYBOARD : songRange
   useEffect(() => clock.setRate(speed), [clock, speed])
   useEffect(() => clock.setLoop(loop), [clock, loop])
 
@@ -58,7 +59,7 @@ function Player({ song }: { song: Song }) {
     <div className="player">
       <TopBar song={song} levels={levels} />
       <ChordLane clock={clock} chords={song.chords} />
-      <div className="stage">
+      <div className={allKeys ? 'stage all-keys' : 'stage'}>
         <PianoRoll clock={clock} tempo={song.tempo} notes={notes} lo={lo} hi={hi} label={m.player.rollLabel} getView={getView} />
         {card && <ChordCard clock={clock} chords={song.chords} />}
         {piano.toast === 'loading' && <div className="toast" role="status">{m.player.pianoLoading}</div>}

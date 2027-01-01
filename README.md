@@ -16,7 +16,7 @@ Pianoverse listens to any song (vocals, a band, or solo piano), writes a playabl
   - **Hard:** melody with harmony + arpeggios over a held bass
   - **Original:** the faithful transcription, for solo-piano recordings
 - **Learn piano.** 17 short lessons from zero (the keyboard, reading notes, rhythm, chords, ways of playing, how to practise) with exercises you answer on the on-screen keys or a USB/MIDI piano, plus daily drills, one of them built from the chords of your own songs.
-- **Learn it.** Falling notes and a keyboard that lights up, chord names as they come, a chord card with the keys and fingering, A–B loop, 25–200% speed, hands on/off (switch one hand off and the app plays it while you play the other), note names in your language (Ντο Ρε Μι / C D E).
+- **Learn it.** Falling notes and a keyboard that lights up, chord names as they come, a chord card with the keys and fingering, A–B loop, 25–200% speed, all 88 keys or only the octaves of the song, hands on/off (switch one hand off and the app plays it while you play the other), note names in your language (Ντο Ρε Μι / C D E).
 - **Sell it.** Optional accounts and payments: sign-in by email link or Google, two free songs, then song packs or a subscription through Paddle. Off by default, so it stays a personal tool until you switch it on.
 - **Greek and English** throughout.
 

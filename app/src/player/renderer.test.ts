@@ -16,6 +16,13 @@ const input = (over: Partial<FrameInput> = {}): FrameInput => ({
 })
 
 describe('buildFrame', () => {
+  it('leaves note names out when the keys are too narrow to carry them', () => {
+    const wide = buildFrame(input({ names: true }))
+    const narrow = buildFrame(input({ names: true, layout: layoutKeyboard(21, 108, 700), width: 700 }))
+    expect(wide.rects.some((r) => r.label)).toBe(true)
+    expect(narrow.rects.every((r) => r.label === '')).toBe(true)
+  })
+
   it('collects visible notes, lit keys, beats and lanes', () => {
     const f = buildFrame(input())
     expect(f.rollHeight).toBe(220)
