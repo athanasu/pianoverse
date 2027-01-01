@@ -75,8 +75,9 @@ class DevAuth:
         pass
 
 
-# (method, url, headers, JSON body or None) -> (status, parsed JSON body or None)
-Send = Callable[..., tuple[int, Any]]
+class Send(Protocol):
+    def __call__(self, method: str, url: str, headers: dict[str, str],
+                 body: dict[str, Any] | None = None) -> tuple[int, Any]: ...
 
 
 def send_json(method: str, url: str, headers: dict[str, str], body: dict[str, Any] | None = None) -> tuple[int, Any]:
@@ -98,8 +99,8 @@ def send_json(method: str, url: str, headers: dict[str, str], body: dict[str, An
 class SupabaseAuth:
     """Asks Supabase who a token belongs to, and remembers the answer for a minute.
 
-    Asking instead of checking the signature works with every kind of signing key, and a user who was
-    deleted or signed out everywhere stops getting in within the cache time.
+    Asking instead of checking the signature needs no signing key here, and a token Supabase stops
+    accepting stops working here once the cached answer expires.
     """
 
     def __init__(self, url: str, anon_key: str, service_key: str | None = None, *,

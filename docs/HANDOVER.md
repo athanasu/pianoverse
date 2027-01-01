@@ -1,6 +1,6 @@
 # Pianoverse — Handover
 
-Τελευταία ενημέρωση: 2026-11-09 (μαζί με το `./dev.sh`). Για να συνεχιστεί η δουλειά από άλλο μηχάνημα ή από νέο Claude session.
+Τελευταία ενημέρωση: 2027-01-01 (λογαριασμοί και πληρωμές). Για να συνεχιστεί η δουλειά από άλλο μηχάνημα ή από νέο Claude session.
 
 ## 1. Τι είναι
 
@@ -9,6 +9,7 @@
 Έγγραφα:
 - Κεντρικό spec: [specs/2026-11-07-pianoverse-design.md](superpowers/specs/2026-11-07-pianoverse-design.md) — §9 σειρά υλοποίησης, §10 αποτελέσματα spike.
 - Backend + «Νέο τραγούδι»: [specs/2026-11-09-backend-design.md](superpowers/specs/2026-11-09-backend-design.md) και πλάνο [plans/2026-11-09-backend.md](superpowers/plans/2026-11-09-backend.md).
+- Λογαριασμοί και πληρωμές: [specs/2027-01-01-selling-design.md](superpowers/specs/2027-01-01-selling-design.md).
 
 ## 2. Πού βρισκόμαστε
 
@@ -20,6 +21,7 @@
 | 4. Backend | ✅ **τοπικά** (server στο `engine/`, SQLite) · ⏭ **cloud: επόμενο** (Supabase, Modal) |
 | 5. Ηχογράφηση/Upload στο app | ✅ τοπικά · ⏭ από κινητό μετά το cloud (χρειάζεται HTTPS) |
 | 6. Capacitor (iOS/Android) | ⏳ |
+| 7. Λογαριασμοί, μονάδες τραγουδιών, Paddle | ✅ κώδικας και τοπική δοκιμή (`PIANOVERSE_AUTH=dev ./dev.sh`) · ⏭ πραγματικοί λογαριασμοί Supabase/Paddle (§5α) |
 
 Το πλάνο του backend έχει 11 tasks: **1–9 έγιναν** (PR #3, merge στο `main`), **10–11 (cloud) μένουν**.
 
@@ -117,6 +119,38 @@ cd engine && uv run pianoverse-engine path/to/song.mp3 --out out/my-song
 
 Μην κάνεις commit τραγούδια που δεν σου ανήκουν (`engine/samples/`, `engine/out/`, `engine/data/` είναι gitignored).
 
+## 5α. Πώληση: τι υπάρχει και τι χρειάζεται για να βγει online
+
+**Τι πουλάμε (απόφαση χρήστη, 2027-01-01):** τα νέα τραγούδια. Δωρεάν το demo, τα μαθήματα και τα 2 πρώτα τραγούδια. Μετά: πακέτο μίας πληρωμής (10 τραγούδια, δεν λήγουν) ή συνδρομή (30 τραγούδια τον μήνα, μηνιαία ή ετήσια). Ό,τι έχει φτιαχτεί παίζει για πάντα. Πάροχος: **Paddle**.
+
+**Δοκιμή τοπικά, χωρίς κανέναν λογαριασμό:**
+
+```bash
+PIANOVERSE_AUTH=dev ./dev.sh
+```
+
+Συνδέεσαι με οποιοδήποτε email, οι πληρωμές είναι ψεύτικες (περνούν όμως από τον ίδιο κώδικα με το webhook του Paddle), και τα δοκιμαστικά τραγούδια μένουν στο `engine/data/shop/`, χωριστά από τη δική σου βιβλιοθήκη. Χωρίς το `PIANOVERSE_AUTH` όλα δουλεύουν όπως πριν.
+
+**Για να πουληθεί στ' αλήθεια χρειάζονται, με αυτή τη σειρά:**
+
+1. **Cloud (§5):** Supabase, Modal, Cloudflare Pages και ένα domain. Ο server πρέπει να είναι online για να δέχεται το webhook.
+2. **Supabase Auth:** Authentication → Providers: Email (magic link) και Google. URL Configuration: Site URL = το domain του app. Κλειδιά: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY` στον server· `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` στο app.
+3. **Paddle, πρώτα sandbox** (sandbox-vendors.paddle.com):
+   - Catalog: ένα προϊόν με τρεις τιμές: πακέτο (one-time), μηνιαία, ετήσια → `PADDLE_PRICE_PACK`, `PADDLE_PRICE_MONTHLY`, `PADDLE_PRICE_YEARLY`. Προτεινόμενες τιμές: 9 €, 7 €, 59 €.
+   - Developer tools → Authentication: client-side token → `PADDLE_CLIENT_TOKEN`· API key με δικαιώματα `customer_portal_session.write` και `subscription.write` → `PADDLE_API_KEY`.
+   - Developer tools → Notifications: προορισμός `https://<api>/api/billing/webhook` με τα γεγονότα `transaction.completed`, όλα τα `subscription.*`, `adjustment.created`, `adjustment.updated` → το μυστικό του στο `PADDLE_WEBHOOK_SECRET`.
+   - Checkout settings: default payment link = το domain του app.
+4. **Server:** `PIANOVERSE_AUTH=supabase`, `PADDLE_ENV=sandbox` και τα παραπάνω κλειδιά (όλα στο [engine/README.md](../engine/README.md#server)). **App:** `VITE_AUTH=supabase`, `VITE_AUTH_GOOGLE=1`, `VITE_LEGAL_NAME`, `VITE_CONTACT_EMAIL`.
+5. **Δοκιμή στο sandbox** με τις δοκιμαστικές κάρτες του Paddle: πακέτο, συνδρομή, ακύρωση από την πύλη, επιστροφή χρημάτων.
+6. **Live:** το Paddle εγκρίνει το domain αφού δει όρους, απόρρητο, πολιτική επιστροφών (`/terms`, `/privacy`, `/refunds`), τιμές και email επικοινωνίας στη σελίδα. Μετά `PADDLE_ENV=live` με τα live κλειδιά και τιμές.
+
+**Πριν το live, από άνθρωπο:**
+- Τα νομικά κείμενα είναι **πρότυπα**· θέλουν έλεγχο από δικηγόρο (και την επωνυμία/διεύθυνση του πωλητή).
+- Πνευματικά δικαιώματα: το app φτιάχνει διασκευές από ήχο που ανεβάζει ο χρήστης. Οι όροι του ζητούν να έχει δικαίωμα χρήσης και περιορίζουν τις διασκευές σε προσωπική μελέτη, αλλά αυτό είναι νομικό ρίσκο που πρέπει να το δει δικηγόρος πριν από διαφήμιση με ονόματα τραγουδιών.
+- Οι αγορές μέσα από εφαρμογές iOS/Android θέλουν το billing της Apple/Google· το Paddle καλύπτει μόνο το web.
+
+**Πώς δουλεύουν οι μονάδες** (`engine/src/pianoverse_engine/server/ledger.py`): καθολικό `credit_entries` με μοναδικό `ref`, άρα κάθε χρέωση, δώρο ή επιστροφή γράφεται το πολύ μία φορά. Η μονάδα δεσμεύεται όταν γίνει δεκτό το upload και επιστρέφεται αν η ανάλυση αποτύχει ή διακοπεί. Η συνδρομή μετράει μόνο όσο είναι `active`/`trialing`· σε `past_due` (απέτυχε η πληρωμή) σταματούν τα νέα τραγούδια της μέχρι να πληρωθεί.
+
 ## 5. Επόμενο: cloud (tasks 10–11 του πλάνου)
 
 Στόχος: το app να δουλεύει από παντού, και η ηχογράφηση από browser κινητού (HTTPS). Branch `feat/cloud`.
@@ -134,11 +168,14 @@ PIANOVERSE_TEST_DATABASE_URL=<same as above>
 
 **Task 11 — Modal** (API + GPU worker) **και Cloudflare Pages** (web app με HTTPS). Λογαριασμοί και `uv run modal setup` / `pnpm dlx wrangler login` — βήματα στο πλάνο, Task 11 Step 10.
 
+**Εμπόδιο σε αυτό το Mac:** τα tasks 10–11 προσθέτουν εξαρτήσεις Python (`psycopg`, `httpx`, `modal`), άρα αλλάζουν το `engine/uv.lock`. Εδώ το `uv` είναι ρυθμισμένο (καθολικά, από την εταιρεία) να κατεβάζει από ιδιωτικό registry και ξαναγράφει όλο το lockfile με τις διευθύνσεις του· αυτό δεν πρέπει να μπει σε δημόσιο repo. Γι' αυτό το lockfile δεν αγγίχτηκε και οι λογαριασμοί/πληρωμές γράφτηκαν χωρίς καμία νέα εξάρτηση Python. Το `uv lock` για τα tasks 10–11 θέλει μηχάνημα με το κανονικό PyPI, ή απόφαση του χρήστη. Όσο το `./dev.sh` τρέχει `uv sync` εδώ, το `engine/uv.lock` φαίνεται αλλαγμένο στο `git status`: **μην το κάνεις commit.**
+
 **Αλλαγές που πρέπει να μπουν στα tasks 10–11** (βρέθηκαν στα reviews των 1–9· το πλάνο δεν τις έχει):
+- Μετά τους λογαριασμούς: το `create_app` παίρνει και `auth`, `ledger`, `billing`· ο worker του Modal πρέπει να περνά `on_failed` που επιστρέφει τη μονάδα (`ledger.refund(credit_ref(job_id))`), και το `SupabaseBlobs` χρειάζεται `delete`. Το bucket μένει ιδιωτικό: η πρόσβαση ανά χρήστη γίνεται στο API, όχι με RLS.
 - Τα tests χρησιμοποιούν **`httpx2`** (όχι `httpx`) ως dev dependency. Το Task 10 χρειάζεται `uv add httpx` ως κανονική εξάρτηση για το `SupabaseBlobs` / `httpx.MockTransport`.
 - Το Task 11 δίνει έτοιμη νέα `app_from_env`· το σημερινό `api.py` έχει πλέον και `forbidden_origin` guard και middleware για τα 500 (ώστε να έχουν CORS) — η αλλαγή πρέπει να τα κρατήσει.
 - **Worker στο Modal:** οι εγγραφές προόδου/«done» είναι χωρίς όρο, άρα ένα job που ο κανόνας των 20′ έκανε `interrupted` μπορεί να «ξαναζωντανέψει»· κάν' τες υπό όρο (`WHERE status IN ACTIVE_STATUSES`). Το `create_song` να γίνει upsert (το retry του Modal αλλιώς αποτυγχάνει).
-- **Πριν βγει το API στο internet:** έλεγχος κλειδιού και `Content-Length` (≤ 50 MB) **πριν** διαβαστεί το upload (σήμερα το FastAPI διαβάζει όλο το body πρώτα)· `-protocol_whitelist file,pipe` (ή σταθερή λίστα demuxers) στις κλήσεις ffmpeg/ffprobe του `audio.py`.
+- ~~Έλεγχος κλειδιού και `Content-Length` πριν διαβαστεί το upload· `-protocol_whitelist file,pipe` στο ffmpeg~~ — έγιναν μαζί με τους λογαριασμούς.
 - Στο Modal όρισε ρητά `PIANOVERSE_DATA_DIR` (το προεπιλεγμένο `engine/data` δεν ισχύει σε εγκατεστημένο πακέτο).
 - Το `uv.lock` έχασε κάποια Linux x86_64 wheels (συμπεριφορά του uv 0.13.7, όχι λάθος)· έλεγξε ότι χτίζεται το image του Modal, αλλιώς η εναλλακτική με `uv export` του πλάνου.
 
@@ -164,7 +201,7 @@ PIANOVERSE_TEST_DATABASE_URL=<same as above>
 - Ο κανόνας «job χωρίς πρόοδο 20′ → interrupted» ισχύει **μόνο** στο cloud· τοπικά, στην εκκίνηση του server όσα έτρεχαν γίνονται `interrupted`.
 - Ηχογράφηση: ≥ 10,5″ και αυτόματο stop στα 7:58 (περιθώριο από τα όρια 10″/8′ του server).
 - Χωρίς κλειδί ο server ακούει μόνο στο `127.0.0.1` και απορρίπτει αιτήματα από άλλα websites (`forbidden_origin`).
-- Τα αποτυχημένα jobs φαίνονται στη βιβλιοθήκη μέχρι να τα απορρίψεις· δεν υπάρχει endpoint για τον αρχικό ήχο (ο player παίζει μόνο πιάνο).
+- Τα αποτυχημένα jobs φαίνονται στη βιβλιοθήκη μέχρι να τα απορρίψεις (η απόρριψη σβήνει και τον ήχο τους)· δεν υπάρχει endpoint για τον αρχικό ήχο (ο player παίζει μόνο πιάνο).
 - Σε κινητό 375×812 μίκρυναν λίγο η κυματομορφή (64 px), το κουμπί ηχογράφησης (152 px) και τα «φαντάσματα» νοτών (128 px) για να χωράνε πάνω από το κάτω κουμπί.
 
 **Μαθήματα (`app/src/learn/`):**
@@ -193,4 +230,4 @@ PIANOVERSE_TEST_DATABASE_URL=<same as above>
 - pnpm, ποτέ npm/npx. Κώδικας μόνο στα αγγλικά.
 - Οι σημειώσεις προόδου του πλάνου (`.superpowers/`) δεν μπαίνουν στο git· ό,τι χρειάζεται για τη συνέχεια είναι σε αυτό το αρχείο (§5).
 
-**Επόμενο βήμα:** Task 10 (Supabase) μόλις ο χρήστης φτιάξει το project και συμπληρώσει το `engine/.env.local`· ή, μέχρι τότε, η ποιότητα των διασκευών (§6).
+**Επόμενο βήμα:** ο χρήστης δοκιμάζει τη ροή πώλησης τοπικά (§5α) και φτιάχνει τους λογαριασμούς· μετά Task 10 (Supabase) και Task 11 (Modal, Cloudflare), με το εμπόδιο του lockfile λυμένο (§5).

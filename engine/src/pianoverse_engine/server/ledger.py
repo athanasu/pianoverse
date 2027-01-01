@@ -102,8 +102,6 @@ class Ledger:
         self._free_songs = free_songs
         self._monthly_songs = monthly_songs
 
-    # Accounts
-
     def ensure_account(self, user_id: str, email: str | None) -> AccountRecord:
         """The user's account, created with the free songs the first time they are seen."""
         existing = self.get_account(user_id)
@@ -146,8 +144,6 @@ class Ledger:
         with self._engine.begin() as conn:
             for table in (credit_entries, subscriptions, accounts):
                 conn.execute(delete(table).where(table.c.user_id == user_id))
-
-    # Credits
 
     def balance(self, user_id: str, now: datetime | None = None) -> Balance:
         with self._engine.connect() as conn:
@@ -232,8 +228,6 @@ class Ledger:
     def _add(conn: Connection, user_id: str, amount: int, bucket: str, reason: str, ref: str, now: datetime) -> None:
         conn.execute(insert(credit_entries).values(user_id=user_id, amount=amount, bucket=bucket, reason=reason,
                                                    ref=ref, created_at=now))
-
-    # Subscriptions
 
     def get_subscription(self, user_id: str) -> SubscriptionRecord | None:
         with self._engine.connect() as conn:

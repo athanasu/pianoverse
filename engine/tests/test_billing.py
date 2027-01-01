@@ -97,7 +97,7 @@ def test_a_changed_body_or_an_old_timestamp_is_refused():
 
 def test_paddle_plans_are_the_ones_with_a_price(tmp_path):
     settings = make_settings(tmp_path, **{**PADDLE, "paddle_price_yearly": None, "pack_songs": 12})
-    assert [(p.id, p.kind, p.songs, p.interval, p.price_id, p.display_price) for p in plans_from(settings)] == [
+    assert [(p.id, p.kind, p.songs, p.billed_every, p.price_id, p.display_price) for p in plans_from(settings)] == [
         ("pack", "pack", 12, None, "pri_pack", None), ("monthly", "subscription", 30, "month", "pri_month", None)]
 
 

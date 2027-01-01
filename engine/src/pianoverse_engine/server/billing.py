@@ -3,9 +3,9 @@ import hashlib
 import hmac
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from .auth import Send, User, send_json
 from .config import Settings
@@ -15,8 +15,8 @@ from .store import utcnow
 log = logging.getLogger(__name__)
 
 PADDLE_API = {"sandbox": "https://sandbox-api.paddle.com", "live": "https://api.paddle.com"}
-# Paddle's own libraries allow 5 seconds, which a slightly wrong server clock would turn into no payments
-# arriving at all. Replaying an old event inside this window is harmless: every handler is idempotent.
+# Wider than the 5 seconds Paddle's SDKs use (developer.paddle.com/webhooks/signature-verification): a clock
+# a few seconds off would otherwise reject every payment. Handlers are idempotent, so a replay changes nothing.
 SIGNATURE_TOLERANCE_SEC = 300
 MONEY_RETURNED = ("refund", "chargeback")
 FAKE_PRICES = {"pack": "€9", "monthly": "€7", "yearly": "€59"}
@@ -33,14 +33,14 @@ class NoCustomer(Exception):
 @dataclass(frozen=True)
 class Plan:
     id: str
-    kind: str                  # "pack" or "subscription"
-    songs: int                 # in the pack, or per month
-    interval: str | None       # how often a subscription is billed: "month" or "year"
+    kind: Literal["pack", "subscription"]
+    songs: int   # in the pack, or per month of a subscription
+    billed_every: Literal["month", "year"] | None
     price_id: str
     display_price: str | None = None   # only the fake provider knows its prices; Paddle's come from Paddle.js
 
     def as_json(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"id": self.id, "kind": self.kind, "songs": self.songs, "interval": self.interval,
+        out: dict[str, Any] = {"id": self.id, "kind": self.kind, "songs": self.songs, "interval": self.billed_every,
                                "priceId": self.price_id}
         if self.display_price is not None:
             out["displayPrice"] = self.display_price
@@ -48,15 +48,13 @@ class Plan:
 
 
 def plans_from(settings: Settings) -> list[Plan]:
-    shapes = (("pack", "pack", settings.pack_songs, None, settings.paddle_price_pack),
-              ("monthly", "subscription", settings.monthly_songs, "month", settings.paddle_price_monthly),
-              ("yearly", "subscription", settings.monthly_songs, "year", settings.paddle_price_yearly))
+    plans = [(Plan("pack", "pack", settings.pack_songs, None, ""), settings.paddle_price_pack),
+             (Plan("monthly", "subscription", settings.monthly_songs, "month", ""), settings.paddle_price_monthly),
+             (Plan("yearly", "subscription", settings.monthly_songs, "year", ""), settings.paddle_price_yearly)]
     if settings.billing == "fake":
-        return [Plan(plan_id, kind, songs, interval, f"fake_{plan_id}", FAKE_PRICES[plan_id])
-                for plan_id, kind, songs, interval, _ in shapes]
+        return [replace(plan, price_id=f"fake_{plan.id}", display_price=FAKE_PRICES[plan.id]) for plan, _ in plans]
     if settings.billing == "paddle":
-        return [Plan(plan_id, kind, songs, interval, price_id)
-                for plan_id, kind, songs, interval, price_id in shapes if price_id]
+        return [replace(plan, price_id=price_id) for plan, price_id in plans if price_id]
     return []
 
 
@@ -69,7 +67,7 @@ def verify_signature(raw_body: bytes, header: str | None, secret: str, now: floa
         if name == "ts":
             timestamp = value
         elif name == "h1":
-            signatures.append(value)   # there are two while a secret is being rotated
+            signatures.append(value)   # Paddle sends more than one while a secret is being rotated
     if timestamp is None or not timestamp.isdigit() or abs(now - int(timestamp)) > tolerance_sec:
         return False
     expected = hmac.new(secret.encode(), timestamp.encode() + b":" + raw_body, hashlib.sha256).hexdigest()
@@ -135,9 +133,8 @@ class Billing:
     def _plan_for_price(self, price_id: Any, kind: str) -> Plan | None:
         return next((plan for plan in self.plans if plan.price_id == price_id and plan.kind == kind), None)
 
-    # Events, in Paddle's shape
-
     def handle_event(self, event: dict[str, Any]) -> None:
+        """Apply one event in Paddle's webhook shape. Safe to call twice with the same event."""
         kind, data = event.get("event_type"), event.get("data")
         if not isinstance(kind, str) or not isinstance(data, dict):
             return
@@ -208,8 +205,6 @@ class Billing:
             if taken:
                 log.info("took back %d songs after refund %s", taken, adjustment_id)
 
-    # What the signed-in user can do
-
     def portal_url(self, user_id: str) -> str:
         account = self._ledger.get_account(user_id)
         if self._paddle is None or account is None or account.billing_customer_id is None:
@@ -224,9 +219,8 @@ class Billing:
         if self._paddle is not None:
             self._paddle.cancel_subscription(subscription.provider_id)
 
-    # The fake provider: the same events Paddle would send, made up on the spot
-
     def fake_purchase(self, user: User, plan_id: str) -> bool:
+        """Buy a plan without Paddle, by handling the event Paddle would have sent; False for an unknown plan."""
         plan = next((plan for plan in self.plans if plan.id == plan_id), None)
         if plan is None:
             return False
@@ -239,7 +233,7 @@ class Billing:
             data |= {"id": f"txn_fake_{uuid.uuid4().hex}", "status": "completed"}
             event_type = "transaction.completed"
         else:
-            ends = add_months(now, 12 if plan.interval == "year" else 1)
+            ends = add_months(now, 12 if plan.billed_every == "year" else 1)
             data |= {"id": f"sub_fake_{user.id}", "status": "active", "next_billed_at": ends.isoformat(),
                      "current_billing_period": {"starts_at": now.isoformat(), "ends_at": ends.isoformat()}}
             event_type = "subscription.created"
@@ -247,7 +241,7 @@ class Billing:
         return True
 
     def fake_cancel(self, user: User) -> None:
-        """What cancelling in Paddle's portal does: the subscription stays until the paid period ends."""
+        """Schedule the cancellation for the end of the paid period, as a `subscription.updated` event."""
         subscription = self._ledger.get_subscription(user.id)
         plan = next((plan for plan in self.plans if subscription and plan.id == subscription.plan), None)
         if subscription is None or plan is None or subscription.period_start is None:
