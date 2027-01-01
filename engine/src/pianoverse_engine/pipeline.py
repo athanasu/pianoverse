@@ -9,10 +9,11 @@ from .audio import normalize
 from .classify import classify, lead_stem
 from .errors import PipelineError
 from .key import chroma_profile, estimate_key
-from .melody import clean_notes, drop_ghost_notes, settle_register, skyline
+from .melody import clean_notes, drop_ghost_notes, fill_rests, settle_register, skyline
 from .models import Arrangement, ChordSegment, Preview, RawNote, Song, SongWarning
-from .rhythm import tempo_from_beats, time_signature
+from .rhythm import steady_beats, tempo_from_beats, time_signature
 from .separate import HARMONIC_STEMS, Stems
+from .theory import pc_of, scale_pcs
 
 Mode = Literal["auto", "vocal", "instrumental", "solo_piano"]
 ProgressFn = Callable[[str, float], None]
@@ -27,6 +28,7 @@ class Engines:
     track_beats: Callable[[Path], tuple[list[float], list[float]]]
     transcribe_polyphonic: Callable[[Path], list[RawNote]]
     transcribe_piano: Callable[[Path], list[RawNote]]
+    transcribe_voice: Callable[[Path, frozenset[int]], list[RawNote]]
     recognize_chords: Callable[[Stems, list[float], float],
                                tuple[list[ChordSegment], list[tuple[float, float]]]]
     prepare: Callable[[], object] | None = None   # fetch model weights before the slow stages
@@ -37,8 +39,10 @@ def default_engines() -> Engines:
     from .chords_btc import ensure_weights, recognize_chords_btc
     from .separate import separate
     from .transcribe import transcribe_piano, transcribe_polyphonic
+    from .voice import transcribe_voice
     return Engines(separate=separate, track_beats=track_beats,
                    transcribe_polyphonic=transcribe_polyphonic, transcribe_piano=transcribe_piano,
+                   transcribe_voice=transcribe_voice,
                    recognize_chords=recognize_chords_btc, prepare=ensure_weights)
 
 
@@ -94,7 +98,7 @@ def run_pipeline(
     source_type = classify(energies) if mode == "auto" else mode
 
     progress("analyzing", 0.35)
-    beats, downbeats = engines.track_beats(norm)
+    beats, downbeats = steady_beats(*engines.track_beats(norm))
     if len(beats) < 4:
         raise PipelineError("no_beats", "No steady beat found in the song.")
     tempo = tempo_from_beats(beats, downbeats)
@@ -106,14 +110,20 @@ def run_pipeline(
 
     progress("melody", 0.6)
     full_piano: list[RawNote] = []
+
+    def instrument_line() -> list[RawNote]:
+        raw = drop_ghost_notes(clean_notes(engines.transcribe_polyphonic(stem_paths[lead_stem(energies)])))
+        return settle_register(skyline(raw), polyphonic=True)
+
     if source_type == "solo_piano":
         full_piano = clean_notes(engines.transcribe_piano(norm))
-        raw = full_piano
+        melody = settle_register(skyline(full_piano), polyphonic=True)
     elif source_type == "vocal":
-        raw = drop_ghost_notes(clean_notes(engines.transcribe_polyphonic(stem_paths["vocals"])))
+        scale = scale_pcs(pc_of(key.tonic), key.mode)
+        sung = settle_register(engines.transcribe_voice(stem_paths["vocals"], scale), polyphonic=False)
+        melody = fill_rests(sung, instrument_line, duration)
     else:
-        raw = drop_ghost_notes(clean_notes(engines.transcribe_polyphonic(stem_paths[lead_stem(energies)])))
-    melody = settle_register(skyline(raw), polyphonic=source_type != "vocal")
+        melody = instrument_line()
     if not melody:
         raise PipelineError("no_melody", "Could not find a melody in the song.")
 

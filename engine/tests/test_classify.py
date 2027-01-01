@@ -5,6 +5,10 @@ def test_song_with_vocals():
     assert classify({"vocals": 0.3, "other": 0.5, "drums": 0.2}) == "vocal"
 
 
+def test_loud_bass_and_drums_do_not_hide_a_singer():
+    assert classify({"vocals": 0.1, "guitar": 0.2, "bass": 0.5, "drums": 0.2}) == "vocal"
+
+
 def test_solo_piano():
     assert classify({"piano": 0.9, "other": 0.05, "vocals": 0.01}) == "solo_piano"
 

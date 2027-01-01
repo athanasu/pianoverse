@@ -2,14 +2,13 @@
 import hashlib
 import io
 import urllib.request
-from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
 import librosa
 import numpy as np
 
-from .chords import _bounds, _merge_ranges, sounding_segments, with_bass
+from .chords import _bounds, _merge_ranges, sounding_segments, viterbi, with_bass
 from .errors import PipelineError
 from .models import ChordSegment
 from .separate import Stems
@@ -17,7 +16,9 @@ from .theory import chord_symbol, pc_name, pc_of
 from .vendor.btc.config import CONFIG
 from .vendor.btc.vocab import idx2voca_chord
 
-LOW_CONFIDENCE = 0.5    # mean max-probability below this → uncertain range
+LOW_CONFIDENCE = 0.5    # mean probability of the chosen chord below this → uncertain range
+CHORD_CHANGE_COST = 1.0  # log-probability a new chord must win back, so one unsure beat does not flicker
+PROB_FLOOR = 1e-3       # keeps the logarithm finite
 NO_CHORD_SPAN = 4.0     # seconds of no chord over sound → uncertain range
 WEIGHTS_URL = ("https://raw.githubusercontent.com/jayg996/BTC-ISMIR19/"
                "2682317be668032e6e4b269ded36adaa2ad57df0/test/btc_model_large_voca.pt")
@@ -44,47 +45,47 @@ def map_label(label: str) -> tuple[str, str] | None:
     return pc_name(pc_of(root)), _QUALITY[quality or "maj"]
 
 
+# Every chord we can name, then None for "no chord"; the columns of the probability matrices below.
+CHORDS: list[tuple[str, str] | None] = [
+    *sorted({chord for chord in map(map_label, _LABELS.values()) if chord is not None}), None]
+
+
 def frames_to_segments(
-    frame_times: np.ndarray, frame_labels: list[str], frame_probs: np.ndarray,
-    beats: list[float], duration: float, sounding: np.ndarray,
+    frame_times: np.ndarray, frame_probs: np.ndarray, beats: list[float], duration: float, sounding: np.ndarray,
 ) -> tuple[list[ChordSegment], list[tuple[float, float]]]:
-    """Per-frame BTC predictions → beat-aligned chord segments (no bass) and uncertain ranges.
+    """Per-frame probabilities over CHORDS → beat-aligned chord segments (no bass) and uncertain ranges.
 
     sounding[i] says whether beat segment i has sound; no chord over sound for NO_CHORD_SPAN
     seconds or more is reported as uncertain rather than silently dropped.
     """
     times = np.asarray(frame_times, dtype=float)
-    probs = np.asarray(frame_probs, dtype=float)
-    mapped = [map_label(label) for label in frame_labels]
     bounds = _bounds(beats, duration)
-
-    beat_labels: list[tuple[str, str] | None] = []
-    beat_frames: list[np.ndarray] = []
-    for a, b in zip(bounds[:-1], bounds[1:]):
-        idx = np.flatnonzero((times >= a) & (times < b))
-        if idx.size == 0:
-            idx = np.array([int(np.abs(times - (a + b) / 2).argmin())])
-        votes = Counter(mapped[k] for k in idx)
-        top = max(votes.values())
-        beat_labels.append(max((lab for lab, n in votes.items() if n == top),
-                               key=lambda lab: probs[[k for k in idx if mapped[k] == lab]].mean()))
-        beat_frames.append(idx)
+    beat_probs = np.array([_mean_between(times, frame_probs, a, b) for a, b in zip(bounds[:-1], bounds[1:])])
+    path = viterbi(np.log(beat_probs + PROB_FLOOR), CHORD_CHANGE_COST)
 
     segments: list[ChordSegment] = []
     uncertain: list[tuple[float, float]] = []
-    for i, j in _runs(beat_labels):
+    for i, j in _runs(list(path)):
         start, end = float(bounds[i]), float(bounds[j + 1])
-        if beat_labels[i] is None:
+        chord = CHORDS[path[i]]
+        if chord is None:
             for k, m in _runs(list(sounding[i:j + 1])):
                 if sounding[i + k] and bounds[i + m + 1] - bounds[i + k] >= NO_CHORD_SPAN:
                     uncertain.append((float(bounds[i + k]), float(bounds[i + m + 1])))
             continue
-        root, quality = beat_labels[i]
+        root, quality = chord
         segments.append(ChordSegment(start=start, end=end, symbol=chord_symbol(pc_of(root), quality),
                                      root=root, quality=quality))
-        if float(probs[np.concatenate(beat_frames[i:j + 1])].mean()) < LOW_CONFIDENCE:
+        if float(beat_probs[i:j + 1, path[i]].mean()) < LOW_CONFIDENCE:
             uncertain.append((start, end))
     return segments, _merge_ranges(uncertain)
+
+
+def _mean_between(times: np.ndarray, probs: np.ndarray, start: float, end: float) -> np.ndarray:
+    inside = (times >= start) & (times < end)
+    if inside.any():
+        return probs[inside].mean(axis=0)
+    return probs[int(np.abs(times - (start + end) / 2).argmin())]
 
 
 def _runs(values: list) -> list[tuple[int, int]]:
@@ -155,8 +156,8 @@ def btc_features(y: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
     return feature.T, np.concatenate(times)
 
 
-def predict_frames(y: np.ndarray, sr: int) -> tuple[np.ndarray, list[str], np.ndarray]:
-    """Frame times, argmax BTC labels and their softmax probabilities."""
+def predict_frames(y: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
+    """Frame times and, per frame, the probability of each of CHORDS."""
     import torch
 
     model, mean, std = _load_model()
@@ -167,8 +168,10 @@ def predict_frames(y: np.ndarray, sr: int) -> tuple[np.ndarray, list[str], np.nd
     windows = torch.tensor(feature, dtype=torch.float32).view(-1, TIMESTEP, feature.shape[1])
     with torch.no_grad():
         probs = torch.softmax(model(windows), dim=-1).reshape(-1, len(_LABELS))[:n].numpy()
-    best = probs.argmax(axis=1)
-    return times, [_LABELS[int(k)] for k in best], probs.max(axis=1)
+    chord_probs = np.zeros((n, len(CHORDS)))
+    for k, label in _LABELS.items():
+        chord_probs[:, CHORDS.index(map_label(label))] += probs[:, k]
+    return times, chord_probs
 
 
 def recognize_chords_btc(
@@ -176,10 +179,10 @@ def recognize_chords_btc(
 ) -> tuple[list[ChordSegment], list[tuple[float, float]]]:
     """BTC on the full mix (it was trained on full songs); the bass stem adds slash chords."""
     mix = stems.mix(stems.tracks)
-    times, labels, probs = predict_frames(mix, stems.sr)
+    times, probs = predict_frames(mix, stems.sr)
     bounds = _bounds(beats, duration)
-    segments, uncertain = frames_to_segments(times, labels, probs, beats, duration,
+    segments, uncertain = frames_to_segments(times, probs, beats, duration,
                                              sounding_segments(mix, stems.sr, bounds))
     if "bass" in stems.tracks:
-        segments = with_bass(segments, stems.mono("bass"), stems.sr, bounds)
+        segments = with_bass(segments, stems.mono("bass"), stems.sr, bounds, mix)
     return segments, uncertain

@@ -42,7 +42,7 @@ audio ─► ffmpeg (normalize)
       ─► Demucs (vocals / drums / bass / piano / guitar / other)
       ─► beat_this (beats, tempo)           ┐
       ─► BTC (chords, large vocabulary)     ├─► arranger ─► Song JSON + MIDI ─► player
-      ─► Basic Pitch / ByteDance (melody)   ┘
+      ─► pYIN / Basic Pitch / ByteDance     ┘
 ```
 
 The player is a React app: a canvas piano roll driven by its own transport clock, and a sampled piano (Tone.js) scheduled from the same clock.

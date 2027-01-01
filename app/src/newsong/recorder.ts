@@ -3,6 +3,11 @@
 export const MAX_RECORDING_SEC = 478
 export const MIN_RECORDING_SEC = 10.5
 
+// Browsers clean up the microphone for calls by default, and that processing erases much of the music.
+export const MUSIC_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false } as const
+// Higher than the browser's default for speech; the longest recording still fits the upload limit.
+export const AUDIO_BITS_PER_SECOND = 256_000
+
 export type RecorderErrorCode = 'denied' | 'no_mic' | 'insecure' | 'unsupported'
 
 export class RecorderError extends Error {
@@ -33,7 +38,7 @@ export interface LevelMeter {
 
 export interface RecorderDeps {
   isSecureContext: boolean
-  getUserMedia: ((constraints: { audio: true }) => Promise<StreamLike>) | null
+  getUserMedia: ((constraints: { audio: MediaTrackConstraints }) => Promise<StreamLike>) | null
   createMediaRecorder: ((stream: StreamLike, mimeType: string | undefined) => MediaRecorderLike) | null
   isTypeSupported: (mimeType: string) => boolean
   createLevelMeter: (stream: StreamLike) => LevelMeter | null
@@ -135,7 +140,7 @@ export function browserRecorderDeps(): RecorderDeps {
     isSecureContext: globalThis.isSecureContext ?? false,
     getUserMedia: devices ? (constraints) => devices.getUserMedia(constraints) : null,
     createMediaRecorder: Media
-      ? (stream, mimeType) => wrapMediaRecorder(new Media(stream as MediaStream, mimeType ? { mimeType } : undefined))
+      ? (stream, mimeType) => wrapMediaRecorder(new Media(stream as MediaStream, { audioBitsPerSecond: AUDIO_BITS_PER_SECOND, ...(mimeType && { mimeType }) }))
       : null,
     isTypeSupported: (mimeType) => Media?.isTypeSupported(mimeType) ?? false,
     createLevelMeter: browserLevelMeter,
@@ -179,7 +184,7 @@ export function createRecorder(
     cancelled = false
     let opened: StreamLike
     try {
-      opened = await deps.getUserMedia({ audio: true })
+      opened = await deps.getUserMedia({ audio: MUSIC_AUDIO })
     } catch (e) {
       throw mediaError(e)
     }

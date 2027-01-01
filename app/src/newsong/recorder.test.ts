@@ -70,6 +70,14 @@ describe('createRecorder', () => {
     expect(f.meter.close).toHaveBeenCalled()
   })
 
+  it('asks for the plain microphone sound, without the voice-call processing that erases music', async () => {
+    const f = fakes()
+    await createRecorder(f.deps).start()
+    expect(f.deps.getUserMedia).toHaveBeenCalledWith({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    })
+  })
+
   it('maps an insecure origin, missing APIs, a blocked or missing mic to codes', async () => {
     const codeOf = (deps: RecorderDeps) =>
       createRecorder(deps).start().then(

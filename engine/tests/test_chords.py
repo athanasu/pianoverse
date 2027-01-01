@@ -77,8 +77,22 @@ def test_with_bass_adds_slash_only_for_chord_tones():
     segments = [ChordSegment(start=0.0, end=2.0, symbol="C", root="C", quality="maj"),
                 ChordSegment(start=2.0, end=4.0, symbol="Am", root="A", quality="min")]
     bass = synth([(40, 0, 2), (39, 2, 4)], SR)          # E under C, Eb under Am
-    out = with_bass(segments, bass, SR, _bounds(BEATS[:7], 4.0))
+    out = with_bass(segments, bass, SR, _bounds(BEATS[:7], 4.0), bass)
     assert [(s.symbol, s.bass) for s in out] == [("C/E", "E"), ("Am", None)]
+
+
+def test_with_bass_ignores_a_bass_that_is_only_separation_residue():
+    segments = [ChordSegment(start=0.0, end=2.0, symbol="C", root="C", quality="maj")]
+    bass = synth([(40, 0, 2)], SR)
+    out = with_bass(segments, 0.05 * bass, SR, _bounds(BEATS[:3], 2.0), bass)
+    assert [s.symbol for s in out] == ["C"]
+
+
+def test_with_bass_needs_the_other_note_to_clearly_beat_the_root():
+    segments = [ChordSegment(start=0.0, end=2.0, symbol="C", root="C", quality="maj")]
+    bass = synth([(40, 0, 2), (36, 0, 2)], SR)
+    out = with_bass(segments, bass, SR, _bounds(BEATS[:3], 2.0), bass)
+    assert [s.symbol for s in out] == ["C"]
 
 
 def test_sounding_segments_marks_quiet_beats():
