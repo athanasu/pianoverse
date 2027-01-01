@@ -22,6 +22,8 @@ export interface Frame {
   beatLines: { y: number; strong: boolean }[]
   lanes: number[]
   cLabels: { x: number; label: string; pitch: number }[]
+  /** The name of every white key, when names are on. They are drawn only if they fit the keys. */
+  keyNames: { x: number; w: number; label: string; pitch: number }[]
 }
 
 export interface FrameInput {
@@ -38,16 +40,13 @@ export interface FrameInput {
   lang: Lang
 }
 
-// Narrower than this (all 88 keys on a phone) a note name would spill over its neighbours.
-const MIN_LABEL_WIDTH = 20
-
 export function buildFrame(i: FrameInput): Frame {
   const rollHeight = i.height - i.keyboardHeight
   const pps = rollHeight / i.lookahead
   const rects = visibleNoteRects(i.notes, i.layout, i.now, i.lookahead, rollHeight).map((r) => ({
     ...r,
     dim: !i.hands[r.hand],
-    label: i.names && !r.black && r.h >= 16 && r.w >= MIN_LABEL_WIDTH ? noteName(r.pitch, i.lang) : '',
+    label: i.names ? noteName(r.pitch, i.lang) : '',
   }))
   const lit = new Map([...activeKeys(i.notes, i.now)].filter(([, hand]) => i.hands[hand]))
   return {
@@ -62,11 +61,14 @@ export function buildFrame(i: FrameInput): Frame {
     beatLines: beatMarks(i.tempo, i.now, i.lookahead).map((b) => ({ y: rollHeight - (b.t - i.now) * pps, strong: b.strong })),
     lanes: i.layout.whites.filter((k) => k.pitch % 12 === 0 || k.pitch % 12 === 5).map((k) => k.x),
     cLabels: i.layout.whites.filter((k) => k.pitch % 12 === 0).map((k) => ({ x: k.x + k.w / 2, label: `C${Math.floor(k.pitch / 12) - 1}`, pitch: k.pitch })),
+    keyNames: i.names ? i.layout.whites.map((k) => ({ x: k.x + k.w / 2, w: k.w, label: noteName(k.pitch, i.lang), pitch: k.pitch })) : [],
   }
 }
 
 const handColor = (h: Hand) => (h === 'L' ? THEME.left : THEME.right)
 const handGlow = (h: Hand) => (h === 'L' ? THEME.leftGlow : THEME.rightGlow)
+const handInk = (h: Hand) => (h === 'L' ? THEME.leftInk : THEME.rightInk)
+const NAME_TAG_HEIGHT = 16
 
 export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): void {
   const T = THEME
@@ -97,14 +99,24 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): void {
     ctx.beginPath()
     ctx.roundRect(r.x, r.y, r.w, r.h, Math.max(0, Math.min(6, r.w / 2, r.h / 2)))
     ctx.fill()
-    if (r.label) {
-      ctx.shadowBlur = 0
-      ctx.fillStyle = r.hand === 'L' ? T.leftInk : T.rightInk
-      ctx.font = `700 9px ${T.fontBody}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'bottom'
-      ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h - 3)
-    }
+  }
+  // Names ride on the end of the note that reaches the keys first, on a tag that may be wider than
+  // the note: on a full keyboard the notes are too thin to hold a readable name.
+  ctx.shadowBlur = 0
+  ctx.font = `800 11px ${T.fontBody}`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const r of ordered) {
+    if (!r.label || r.w <= 0 || r.h <= 0) continue
+    const w = Math.max(r.w, ctx.measureText(r.label).width + 8)
+    const y = Math.max(0, r.y + r.h - NAME_TAG_HEIGHT)
+    ctx.globalAlpha = r.dim ? 0.3 : 1
+    ctx.fillStyle = r.hand === 'L' ? T.leftHi : T.rightHi
+    ctx.beginPath()
+    ctx.roundRect(r.x + r.w / 2 - w / 2, y, w, NAME_TAG_HEIGHT, 5)
+    ctx.fill()
+    ctx.fillStyle = handInk(r.hand)
+    ctx.fillText(r.label, r.x + r.w / 2, y + NAME_TAG_HEIGHT / 2 + 0.5)
   }
   ctx.globalAlpha = 1
 
@@ -125,11 +137,21 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): void {
     ctx.fill()
   }
   ctx.shadowBlur = 0
-  ctx.fillStyle = T.keyLabel
-  ctx.font = `600 9px ${T.fontMono}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'bottom'
-  for (const c of f.cLabels) if (!f.lit.has(c.pitch)) ctx.fillText(c.label, c.x, top + f.keyboardHeight - 5)
+  ctx.font = `800 10px ${T.fontBody}`
+  const widestName = Math.max(0, ...[...new Set(f.keyNames.map((k) => k.label))].map((label) => ctx.measureText(label).width))
+  if (f.keyNames.length > 0 && widestName + 4 <= f.keyNames[0]!.w) {
+    for (const k of f.keyNames) {
+      const hand = f.lit.get(k.pitch)
+      ctx.fillStyle = hand ? handInk(hand) : T.keyName
+      ctx.fillText(k.label, k.x, top + f.keyboardHeight - 5)
+    }
+  } else {
+    ctx.fillStyle = T.keyLabel
+    ctx.font = `600 9px ${T.fontMono}`
+    for (const c of f.cLabels) if (!f.lit.has(c.pitch)) ctx.fillText(c.label, c.x, top + f.keyboardHeight - 5)
+  }
 
   const blackHeight = f.keyboardHeight * 0.62
   for (const k of f.blacks) {

@@ -120,6 +120,28 @@ it('shows the chord card and switches it off', async () => {
   expect(screen.queryByText('Λα ελάσσονα', { selector: '.cc-long' })).not.toBeInTheDocument()
 })
 
+it('turns the loop on with two flags that move its ends, and a hint until one is moved', async () => {
+  const user = userEvent.setup()
+  renderAt('/song/demo')
+  await user.click(await screen.findByRole('button', { name: 'Επανάληψη A–B' }))
+  const before = usePlayer.getState().loop!
+  expect(screen.getByText('Σύρε το A και το B για να διαλέξεις το κομμάτι')).toBeInTheDocument()
+  const start = screen.getByRole('slider', { name: 'Αρχή της επανάληψης (A)' })
+  const end = screen.getByRole('slider', { name: 'Τέλος της επανάληψης (B)' })
+  expect(start).toHaveAttribute('aria-valuenow', String(Math.round(before.a)))
+
+  end.focus()
+  await user.keyboard('{ArrowLeft}')
+  expect(usePlayer.getState().loop).toEqual({ a: before.a, b: before.b - 1 })
+  start.focus()
+  await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}')
+  expect(usePlayer.getState().loop).toEqual({ a: before.a + 6, b: before.b - 1 })
+  expect(screen.queryByText('Σύρε το A και το B για να διαλέξεις το κομμάτι')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Επανάληψη A–B' }))
+  expect(screen.queryByRole('slider', { name: 'Αρχή της επανάληψης (A)' })).not.toBeInTheDocument()
+})
+
 it('switches between the octaves of the song and all 88 keys', async () => {
   const user = userEvent.setup()
   usePlayer.setState({ allKeys: false })

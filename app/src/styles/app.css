@@ -66,13 +66,21 @@ a, button, label, .text-input { transition: background-color 0.15s ease, border-
 .controls { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .play-btn { width: 44px; height: 44px; flex-shrink: 0; border: none; border-radius: 999px; background: var(--ink); color: var(--on-ink); display: inline-flex; align-items: center; justify-content: center; }
 .time { width: 82px; flex-shrink: 0; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
-.timeline { flex: 1; min-width: 80px; height: 44px; display: flex; align-items: center; touch-action: none; cursor: pointer; }
+.timeline-wrap { position: relative; flex: 1; min-width: 80px; display: flex; }
+.timeline { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; touch-action: none; cursor: pointer; }
 .timeline:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
 .track { position: relative; width: 100%; height: 6px; border-radius: 999px; background: var(--line); }
 .progress { position: absolute; left: 0; top: 0; height: 6px; border-radius: 999px; background: var(--ink); }
 .thumb { position: absolute; top: -5px; width: 16px; height: 16px; margin-left: -8px; border-radius: 999px; background: var(--hit); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
-.loop-region { position: absolute; top: -5px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 14%, transparent); border: 1px solid var(--ink); }
-.loop-mark { position: absolute; top: -20px; transform: translateX(-50%); font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink); }
+.loop-region { position: absolute; top: -5px; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 22%, transparent); border-block: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); }
+/* Each flag is a 32px-wide touch target around a thin pole, so two flags a few seconds apart can both be grabbed. */
+.loop-handle { position: absolute; z-index: 1; top: 0; width: 32px; height: 44px; margin-left: -16px; padding: 0; border: 0; background: transparent; color: var(--on-ink); touch-action: none; cursor: ew-resize; display: flex; justify-content: center; }
+.loop-handle::before { content: ''; position: absolute; top: 8px; bottom: 8px; left: 15px; width: 2px; border-radius: 1px; background: var(--ink); }
+.loop-handle span { position: relative; width: 18px; height: 18px; margin-top: -6px; border-radius: 6px; background: var(--ink); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.loop-handle:hover span, .loop-handle:active span { background: var(--ink-hover); transform: scale(1.12); }
+.loop-handle:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; border-radius: 8px; }
+.loop-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 7px 12px; border-radius: 12px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); pointer-events: none; animation: speed-in 0.18s ease-out; }
+.loop-hint::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--ink); }
 .ctl { height: 44px; min-width: 44px; justify-content: center; padding: 0 12px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .ctl[aria-pressed='true'] { color: var(--text); background: var(--control-on); }
 .ctl.mono { font-family: var(--font-mono); color: var(--text); }

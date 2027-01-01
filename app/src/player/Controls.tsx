@@ -1,13 +1,63 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useMessages } from '../i18n/lang'
 import { LeftHand, LoopIcon, NamesIcon, PauseIcon, PlayIcon, RightHand } from '../ui/icons'
 import { useClockTime } from './hooks'
 import { SpeedControl } from './SpeedControl'
 import { usePlayer } from './store'
-import { defaultLoop, formatTime, xToTime } from './timeline'
+import { defaultLoop, formatTime, moveLoopEdge, xToTime } from './timeline'
 import type { PlaybackClock } from './transport'
 import type { Loop } from './types'
+
+const LOOP_HINT_MS = 7000
+
+interface LoopHandleProps {
+  edge: 'a' | 'b'
+  loop: Loop
+  duration: number
+  label: string
+  timeAt: (clientX: number) => number
+  onLoop: (loop: Loop) => void
+  onAdjusted: () => void
+}
+
+/** One end of the loop, as a flag on the timeline that can be dragged or moved with the arrow keys. */
+function LoopHandle({ edge, loop, duration, label, timeAt, onLoop, onAdjusted }: LoopHandleProps) {
+  const dragging = useRef(false)
+  const at = loop[edge]
+  const move = (t: number) => {
+    onLoop(moveLoopEdge(loop, edge, t, duration))
+    onAdjusted()
+  }
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = e.shiftKey ? 5 : 1
+    if (e.key === 'ArrowLeft') move(at - step)
+    if (e.key === 'ArrowRight') move(at + step)
+  }
+  return (
+    <button
+      type="button"
+      className={`loop-handle ${edge}`}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(at)}
+      aria-valuetext={formatTime(at)}
+      style={{ left: `${(duration > 0 ? at / duration : 0) * 100}%` }}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        dragging.current = true
+      }}
+      onPointerMove={(e) => dragging.current && move(timeAt(e.clientX))}
+      onPointerUp={() => (dragging.current = false)}
+      onPointerCancel={() => (dragging.current = false)}
+      onKeyDown={onKeyDown}
+    >
+      <span>{edge.toUpperCase()}</span>
+    </button>
+  )
+}
 
 interface TimelineProps {
   position: number
@@ -19,9 +69,18 @@ interface TimelineProps {
 }
 
 function Timeline({ position, duration, loop, label, onSeek, onLoop }: TimelineProps) {
+  const m = useMessages()
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x0: number; t0: number; moved: boolean } | null>(null)
   const [preview, setPreview] = useState<Loop | null>(null)
+  // The hint is for the first loop of a visit: it goes once the player has moved a flag, or has had time to read it.
+  const [adjusted, setAdjusted] = useState(false)
+  const looping = loop !== null
+  useEffect(() => {
+    if (!looping || adjusted) return
+    const timer = setTimeout(() => setAdjusted(true), LOOP_HINT_MS)
+    return () => clearTimeout(timer)
+  }, [looping, adjusted])
   const timeAt = (clientX: number) => {
     const r = ref.current?.getBoundingClientRect()
     return r ? xToTime(clientX - r.left, r.width, duration) : 0
@@ -48,6 +107,7 @@ function Timeline({ position, duration, loop, label, onSeek, onLoop }: TimelineP
     if (d?.moved) {
       const t = timeAt(e.clientX)
       onLoop({ a: Math.min(d.t0, t), b: Math.max(d.t0, t) })
+      setAdjusted(true)
     } else if (d) onSeek(timeAt(e.clientX))
     setPreview(null)
   }
@@ -61,33 +121,36 @@ function Timeline({ position, duration, loop, label, onSeek, onLoop }: TimelineP
   }
 
   return (
-    <div
-      ref={ref}
-      className="timeline"
-      role="slider"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(duration)}
-      aria-valuenow={Math.round(position)}
-      aria-valuetext={formatTime(position)}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
-      onKeyDown={onKeyDown}
-    >
-      <div className="track">
-        {shown && (
-          <>
-            <div className="loop-region" style={{ left: pct(shown.a), width: pct(shown.b - shown.a) }} />
-            <span className="loop-mark" style={{ left: pct(shown.a) }}>A</span>
-            <span className="loop-mark" style={{ left: pct(shown.b) }}>B</span>
-          </>
-        )}
-        <div className="progress" style={{ width: pct(position) }} />
-        <div className="thumb" style={{ left: pct(position) }} />
+    <div className="timeline-wrap">
+      <div
+        ref={ref}
+        className="timeline"
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(position)}
+        aria-valuetext={formatTime(position)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onKeyDown={onKeyDown}
+      >
+        <div className="track">
+          {shown && <div className="loop-region" style={{ left: pct(shown.a), width: pct(shown.b - shown.a) }} />}
+          <div className="progress" style={{ width: pct(position) }} />
+          <div className="thumb" style={{ left: pct(position) }} />
+        </div>
       </div>
+      {loop && !preview && (
+        <>
+          <LoopHandle edge="a" loop={loop} duration={duration} label={m.player.loopStart} timeAt={timeAt} onLoop={onLoop} onAdjusted={() => setAdjusted(true)} />
+          <LoopHandle edge="b" loop={loop} duration={duration} label={m.player.loopEnd} timeAt={timeAt} onLoop={onLoop} onAdjusted={() => setAdjusted(true)} />
+          {!adjusted && <div className="loop-hint" role="status">{m.player.loopDrag}</div>}
+        </>
+      )}
     </div>
   )
 }

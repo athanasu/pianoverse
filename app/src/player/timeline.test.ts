@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChordSegment } from '../song/types'
-import { beatMarks, chordAt, chordRemaining, defaultLoop, formatTime, upcomingChords, xToTime } from './timeline'
+import { beatMarks, chordAt, chordRemaining, defaultLoop, formatTime, moveLoopEdge, upcomingChords, xToTime } from './timeline'
 
 const c = (start: number, end: number, symbol: string): ChordSegment => ({ start, end, symbol, root: symbol[0], quality: 'maj' })
 const chords = [c(0, 2, 'C'), c(2, 4, 'F'), c(4, 6, 'G'), c(6, 8, 'C')]
@@ -30,5 +30,15 @@ describe('timeline', () => {
   it('default loop is 8 s from the playhead, clamped to the end', () => {
     expect(defaultLoop(3, 60)).toEqual({ a: 3, b: 11 })
     expect(defaultLoop(57, 60)).toEqual({ a: 52, b: 60 })
+  })
+
+  it('moves one end of the loop, keeping it inside the song and a second long', () => {
+    const loop = { a: 10, b: 20 }
+    expect(moveLoopEdge(loop, 'a', 14, 60)).toEqual({ a: 14, b: 20 })
+    expect(moveLoopEdge(loop, 'a', -3, 60)).toEqual({ a: 0, b: 20 })
+    expect(moveLoopEdge(loop, 'a', 25, 60)).toEqual({ a: 19, b: 20 })
+    expect(moveLoopEdge(loop, 'b', 40, 60)).toEqual({ a: 10, b: 40 })
+    expect(moveLoopEdge(loop, 'b', 99, 60)).toEqual({ a: 10, b: 60 })
+    expect(moveLoopEdge(loop, 'b', 2, 60)).toEqual({ a: 10, b: 11 })
   })
 })

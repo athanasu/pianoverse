@@ -36,6 +36,7 @@ export const THEME = {
   keyEdge: '#A9A499',
   keyBlack: '#14161C',
   keyLabel: '#7A7668',
+  keyName: '#3A372F',
   lane: 'rgba(255,255,255,0.035)',
   beat: 'rgba(255,255,255,0.06)',
   bar: 'rgba(255,255,255,0.13)',
