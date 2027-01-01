@@ -3,6 +3,7 @@
 # Usage: ./dev.sh            (Ctrl+C stops both)
 #        NO_OPEN=1 ./dev.sh  (don't open the browser)
 #        PIANOVERSE_PORT=8001 ./dev.sh
+#        PIANOVERSE_AUTH=dev ./dev.sh  (the shop: accounts, song credits and pretend payments)
 # Written for the bash 3.2 that ships with macOS.
 set -euo pipefail
 
@@ -11,6 +12,7 @@ ENGINE="$ROOT/engine"
 APP="$ROOT/app"
 ENV_FILE="$APP/.env.local"
 API_PORT="${PIANOVERSE_PORT:-8000}"
+AUTH_MODE="${PIANOVERSE_AUTH:-}"
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 step() { printf '\033[1;34m▸\033[0m %s\n' "$*"; }
@@ -117,6 +119,12 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap cleanup EXIT
 
+if [ "$AUTH_MODE" = "dev" ]; then
+  # Test accounts get their own library, so they never mix with your real songs.
+  export PIANOVERSE_DATA_DIR="${PIANOVERSE_DATA_DIR:-$ENGINE/data/shop}"
+  step "Shop mode: sign in with any email, payments are pretend (data in ${PIANOVERSE_DATA_DIR#"$ROOT"/})"
+fi
+
 step "Starting the server on $API_URL"
 (cd "$ENGINE" && PIANOVERSE_API_KEY="$KEY" PIANOVERSE_PORT="$API_PORT" PIANOVERSE_CORS_ORIGINS="$APP_URL" \
   exec uv run pianoverse-server) > >(label "[server]") 2>&1 &
@@ -125,7 +133,8 @@ wait_for "$API_URL/api/health" 60 "$SERVER_PID" || die "The server did not start
 
 step "Starting the app on $APP_URL"
 # Variables set here take priority over app/.env.local, so the port and key always match the server.
-(cd "$APP" && VITE_API_URL="$API_URL" VITE_API_KEY="$KEY" exec pnpm exec vite --port "$APP_PORT" --strictPort) \
+(cd "$APP" && VITE_API_URL="$API_URL" VITE_API_KEY="$KEY" VITE_AUTH="$AUTH_MODE" \
+  exec pnpm exec vite --port "$APP_PORT" --strictPort) \
   > >(label "[app]   ") 2>&1 &
 APP_PID=$!
 wait_for "$APP_URL" 60 "$APP_PID" || die "The app did not start; see the [app] lines above"

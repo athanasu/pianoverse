@@ -59,7 +59,7 @@ def test_fail_interrupted_fails_every_active_job(store):
     queued, running, done = _job(store), _job(store), _job(store)
     store.update_job(running.id, status="separating")
     store.update_job(done.id, status="done")
-    assert store.fail_interrupted() == 2
+    assert len(store.fail_interrupted()) == 2
     for job_id in (queued.id, running.id):
         got = store.get_job(job_id)
         assert (got.status, got.error_code) == ("failed", "interrupted")
@@ -69,9 +69,9 @@ def test_fail_interrupted_fails_every_active_job(store):
 
 def test_fail_interrupted_with_cutoff_spares_recent_jobs(store):
     job = _job(store)
-    assert store.fail_interrupted(older_than=job.updated_at - timedelta(seconds=1)) == 0
+    assert store.fail_interrupted(older_than=job.updated_at - timedelta(seconds=1)) == []
     assert store.get_job(job.id).status == "queued"
-    assert store.fail_interrupted(older_than=job.updated_at + timedelta(seconds=1)) == 1
+    assert store.fail_interrupted(older_than=job.updated_at + timedelta(seconds=1)) == [job.id]
     assert store.get_job(job.id).status == "failed"
 
 

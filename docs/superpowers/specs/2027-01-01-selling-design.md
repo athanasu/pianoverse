@@ -35,7 +35,6 @@
 - `accounts`: `user_id` (PK), `email`, `billing_customer_id`, `created_at`, `updated_at`.
 - `credit_entries` (καθολικό): `id`, `user_id`, `amount` (+/−), `bucket` (`permanent` | `subscription`), `reason` (`free` | `pack` | `job` | `job_refund` | `pack_refund`), `ref` (μοναδικό: κάνει κάθε εγγραφή idempotent), `created_at`.
 - `subscriptions`: `user_id` (PK), `provider_id`, `plan`, `status`, `period_start`, `period_end`, `next_billed_at`, `cancel_at`, `event_at`.
-- `billing_events`: `event_id` (PK), `event_type`, `received_at`.
 
 **Υπόλοιπο:**
 - Μόνιμες μονάδες = άθροισμα του `permanent` (δώρο εγγραφής, πακέτα, ξοδέματα).
@@ -98,7 +97,7 @@
 ## 5. Paddle
 
 - **Checkout:** Paddle.js overlay από το app: `Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }], customer: { email }, customData: { user_id }, settings: { theme: "dark", locale } })`. Το Paddle δεν έχει ελληνικά στο checkout· στα ελληνικά περνάμε `en`.
-- **Webhook:** `Paddle-Signature: ts=…;h1=…`, HMAC-SHA256 του `ts:raw_body` με το μυστικό του προορισμού. Διπλά γεγονότα απορρίπτονται με το `event_id`· γεγονότα συνδρομής παλαιότερα από το αποθηκευμένο `occurred_at` αγνοούνται (η σειρά παράδοσης δεν είναι εγγυημένη).
+- **Webhook:** `Paddle-Signature: ts=…;h1=…`, HMAC-SHA256 του `ts:raw_body` με το μυστικό του προορισμού. Κάθε χειρισμός είναι idempotent (το `ref` του καθολικού είναι μοναδικό), άρα ένα γεγονός που έρχεται δύο φορές δεν αλλάζει τίποτα· γεγονότα συνδρομής παλαιότερα από το αποθηκευμένο `occurred_at` αγνοούνται (η σειρά παράδοσης δεν είναι εγγυημένη).
   - `transaction.completed`: για κάθε γραμμή με την τιμή του πακέτου, `+songs × quantity` μόνιμες μονάδες (`ref = txn:<id>`). Ο χρήστης βρίσκεται από το `custom_data.user_id`, αλλιώς από το `customer_id`.
   - `subscription.*`: ενημερώνει τη γραμμή `subscriptions` (πλάνο από το price id, `status`, περίοδος, `next_billed_at`, προγραμματισμένη ακύρωση).
   - `adjustment.created|updated` με `action=refund`, `status=approved`: αφαιρεί όσες μονάδες του πακέτου δεν έχουν ξοδευτεί.

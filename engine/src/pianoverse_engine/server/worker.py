@@ -15,6 +15,7 @@ from .store import ACTIVE_STATUSES, SongRecord, Store, utcnow
 log = logging.getLogger(__name__)
 
 RunFn = Callable[..., Song]
+FailedFn = Callable[[str], None]
 INTERNAL_MESSAGE = "Something went wrong while processing the song."
 
 
@@ -23,8 +24,11 @@ def song_key(song_id: str, name: str) -> str:
 
 
 def process_job(job_id: str, store: Store, blobs: Blobs, *, run: RunFn = run_pipeline,
-                workdir_root: Path | None = None) -> None:
-    """Run one job end to end. Shared by the local worker thread and the cloud GPU function."""
+                workdir_root: Path | None = None, on_failed: FailedFn | None = None) -> None:
+    """Run one job end to end. Shared by the local worker thread and the cloud GPU function.
+
+    `on_failed` gets the job id when the job ends without a song, so the caller can return the credit.
+    """
     job = store.get_job(job_id)
     if job is None or job.status not in ACTIVE_STATUSES:
         return   # dismissed, already finished, or failed as stale while it waited
@@ -43,15 +47,19 @@ def process_job(job_id: str, store: Store, blobs: Blobs, *, run: RunFn = run_pip
             blobs.download(job.audio_key, src)
             song = run(src, Path(tmp) / "work", title=job.title, mode=job.mode, song_id=job_id,
                        progress=progress, on_preview=on_preview)
-        _save_song(song, store, blobs)
+        if store.get_job(job_id) is None:
+            return   # the owner deleted their account while it ran
+        _save_song(song, store, blobs, user_id=job.user_id)
     except EngineError as err:
         store.update_job(job_id, status="failed", error_code=err.code, error_message=err.message)
-        return
     except Exception:
         log.exception("job %s failed", job_id)
         store.update_job(job_id, status="failed", error_code="internal", error_message=INTERNAL_MESSAGE)
+    else:
+        store.update_job(job_id, status="done", progress=1.0, song_id=song.id)
         return
-    store.update_job(job_id, status="done", progress=1.0, song_id=song.id)
+    if on_failed is not None:
+        on_failed(job_id)
 
 
 def reprocess_song(song_id: str, store: Store, blobs: Blobs, *, run: RunFn = run_pipeline,
@@ -69,11 +77,15 @@ def reprocess_song(song_id: str, store: Store, blobs: Blobs, *, run: RunFn = run
         src = Path(tmp) / f"source{Path(job.audio_key).suffix}"
         blobs.download(job.audio_key, src)
         song = run(src, Path(tmp) / "work", title=record.title, mode=job.mode, song_id=song_id, **extra)
-    _save_song(song, store, blobs, created_at=record.created_at)
+    _save_song(song, store, blobs, created_at=record.created_at, user_id=record.user_id)
     return song
 
 
-def _save_song(song: Song, store: Store, blobs: Blobs, *, created_at: datetime | None = None) -> None:
+SONG_FILES = ("song.json", "easy.mid", "medium.mid", "hard.mid", "original.mid")
+
+
+def _save_song(song: Song, store: Store, blobs: Blobs, *, user_id: str,
+               created_at: datetime | None = None) -> None:
     blobs.put_bytes(song_key(song.id, "song.json"),
                     song.model_dump_json(exclude_none=True).encode(), "application/json")
     for level, arrangement in song.arrangements.items():
@@ -83,5 +95,12 @@ def _save_song(song: Song, store: Store, blobs: Blobs, *, created_at: datetime |
     store.save_song(SongRecord(
         id=song.id, title=song.title, created_at=created_at or utcnow(), duration_sec=song.durationSec,
         source_type=song.sourceType, key_tonic=song.key.tonic, key_mode=song.key.mode,
-        bpm=song.tempo.bpm, chords=preview_chords(song.chords),
+        bpm=song.tempo.bpm, chords=preview_chords(song.chords), user_id=user_id,
     ))
+
+
+def delete_song_files(song_id: str, audio_key: str | None, blobs: Blobs) -> None:
+    for name in SONG_FILES:
+        blobs.delete(song_key(song_id, name))
+    if audio_key:
+        blobs.delete(audio_key)

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from pianoverse_engine.server.blobs import LocalBlobs
 from pianoverse_engine.server.config import Settings
+from pianoverse_engine.server.ledger import Ledger
 from pianoverse_engine.server.runner import LocalRunner
 from pianoverse_engine.server.store import Store
 
@@ -35,6 +36,7 @@ class Server:
     store: Store
     blobs: LocalBlobs
     runner: LocalRunner
+    ledger: Ledger
 
 
 def upload(client: TestClient, *, audio: bytes = b"fake-audio", filename: str = "song.m4a",
@@ -42,3 +44,8 @@ def upload(client: TestClient, *, audio: bytes = b"fake-audio", filename: str = 
     data = {"title": "My song", "mode": "auto", "source": "file"} | form
     return client.post("/api/jobs", headers=AUTH if headers is None else headers,
                        files={"audio": (filename, audio, "application/octet-stream")}, data=data)
+
+
+def as_user(email: str) -> dict[str, str]:
+    """The header a signed-in user sends when the server runs with auth="dev"."""
+    return {"Authorization": f"Bearer dev:{email}"}

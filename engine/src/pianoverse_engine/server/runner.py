@@ -6,7 +6,7 @@ from typing import Protocol
 from ..pipeline import run_pipeline
 from .blobs import Blobs
 from .store import Store
-from .worker import RunFn, process_job
+from .worker import FailedFn, RunFn, process_job
 
 log = logging.getLogger(__name__)
 
@@ -18,10 +18,12 @@ class Runner(Protocol):
 class LocalRunner:
     """One background thread that processes jobs in submission order, one at a time."""
 
-    def __init__(self, store: Store, blobs: Blobs, *, run: RunFn = run_pipeline):
+    def __init__(self, store: Store, blobs: Blobs, *, run: RunFn = run_pipeline,
+                 on_failed: FailedFn | None = None):
         self._store = store
         self._blobs = blobs
         self._run = run
+        self._on_failed = on_failed
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._pending = 0
@@ -51,7 +53,7 @@ class LocalRunner:
     def _loop(self) -> None:
         while (job_id := self._queue.get()) is not None:
             try:
-                process_job(job_id, self._store, self._blobs, run=self._run)
+                process_job(job_id, self._store, self._blobs, run=self._run, on_failed=self._on_failed)
             except Exception:   # a broken database must not kill the worker thread
                 log.exception("worker crashed on job %s", job_id)
             finally:
