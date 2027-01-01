@@ -12,6 +12,8 @@ NO_CHORD_SCORE = 0.35      # cosine score of the "no chord" state
 SWITCH_PENALTY = 0.3       # cost of changing chord between beats
 LOW_CONFIDENCE = 0.6       # mean best score below this → uncertain range
 SILENCE_RATIO = 0.05       # segment RMS below this × max RMS → silence
+BASS_AUDIBLE = 0.15        # bass RMS below this × mix RMS is separation residue, not a bass line
+BASS_LEAD = 1.5            # how much stronger than the root another bass note must be
 
 _STATES: list[tuple[int, str]] = [(r, q) for q in QUALITY_INTERVALS for r in range(12)]
 
@@ -69,7 +71,7 @@ def _segment_chroma(y: np.ndarray, sr: int, bounds: np.ndarray) -> np.ndarray:
     return np.divide(out, norms, out=np.zeros_like(out), where=norms > 0)
 
 
-def _viterbi(scores: np.ndarray, switch_penalty: float) -> np.ndarray:
+def viterbi(scores: np.ndarray, switch_penalty: float) -> np.ndarray:
     """Best state path where staying is free and any switch costs switch_penalty."""
     n_t, n_s = scores.shape
     dp = scores[0].copy()
@@ -98,10 +100,14 @@ def _merge_ranges(ranges: list[tuple[float, float]]) -> list[tuple[float, float]
     return merged
 
 
+def _rms(y: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(y ** 2))) if y.size else 0.0
+
+
 def with_bass(
-    segments: list[ChordSegment], bass_y: np.ndarray, sr: int, bounds: np.ndarray,
+    segments: list[ChordSegment], bass_y: np.ndarray, sr: int, bounds: np.ndarray, mix_y: np.ndarray,
 ) -> list[ChordSegment]:
-    """Slash chords: the strongest bass pitch class over each segment, if it is a chord tone other than the root."""
+    """Slash chords: the bass pitch class over each segment, if it is a chord tone clearly stronger than the root."""
     bass_seg = _segment_chroma(bass_y, sr, bounds)
     out: list[ChordSegment] = []
     for seg in segments:
@@ -109,9 +115,11 @@ def with_bass(
         weights = bass_seg[rows].sum(axis=0)
         root = pc_of(seg.root)
         bass_pc = None
-        if weights.max(initial=0.0) > 0:
+        span = slice(int(seg.start * sr), int(seg.end * sr))
+        if weights.max(initial=0.0) > 0 and _rms(bass_y[span]) >= BASS_AUDIBLE * _rms(mix_y[span]):
             candidate = int(weights.argmax())
-            if candidate in chord_pcs(root, seg.quality) and candidate != root:
+            if (candidate in chord_pcs(root, seg.quality) and candidate != root
+                    and weights[candidate] >= BASS_LEAD * weights[root]):
                 bass_pc = candidate
         if bass_pc is None:
             out.append(seg)
@@ -128,7 +136,7 @@ def recognize_chords(
     bounds = _bounds(beats, duration)
     seg = _segment_chroma(y, sr, bounds)
     scores = np.hstack([seg @ _TEMPLATES.T, np.full((len(seg), 1), NO_CHORD_SCORE)])
-    path = _viterbi(scores, SWITCH_PENALTY)
+    path = viterbi(scores, SWITCH_PENALTY)
     no_chord = len(_STATES)
 
     segments: list[ChordSegment] = []
@@ -148,7 +156,7 @@ def recognize_chords(
                 uncertain.append((start, end))
         i = j + 1
     if bass_y is not None:
-        segments = with_bass(segments, bass_y, sr, bounds)
+        segments = with_bass(segments, bass_y, sr, bounds, y)
     return segments, _merge_ranges(uncertain)
 
 

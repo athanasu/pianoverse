@@ -53,6 +53,10 @@ class FakeEngines:
         self.calls.append(("polyphonic", path.name))
         return MELODY
 
+    def transcribe_voice(self, path: Path, scale: frozenset[int]):
+        self.calls.append(("voice", path.name))
+        return MELODY
+
     def transcribe_piano(self, path: Path):
         self.calls.append(("piano", path.name))
         return MELODY + [RawNote(48, 0, 2, 70)]
@@ -60,7 +64,8 @@ class FakeEngines:
     def engines(self) -> Engines:
         return Engines(separate=self.separate, track_beats=self.track_beats,
                        transcribe_polyphonic=self.transcribe_polyphonic,
-                       transcribe_piano=self.transcribe_piano, recognize_chords=self.recognize_chords,
+                       transcribe_piano=self.transcribe_piano, transcribe_voice=self.transcribe_voice,
+                       recognize_chords=self.recognize_chords,
                        prepare=self.prepare)
 
 
@@ -79,7 +84,7 @@ def test_vocal_song_end_to_end(tmp_path, song_file):
     assert set(song.arrangements) == {"easy", "medium", "hard"}
     assert [c.symbol for c in song.chords][:4] == ["C", "Am", "F", "G"]
     assert song.tempo.bpm == pytest.approx(120.0)
-    assert fake.calls == [("separate", "input.wav"), ("polyphonic", "vocals.wav")]
+    assert fake.calls == [("separate", "input.wav"), ("voice", "vocals.wav")]
     assert Song.model_validate_json(song.model_dump_json()) == song
 
 
@@ -120,6 +125,7 @@ def test_instrumental_uses_lead_stem(tmp_path, song_file):
 
 def test_no_melody_is_an_error(tmp_path, song_file):
     fake = FakeEngines()
+    fake.transcribe_voice = lambda path, scale: []
     fake.transcribe_polyphonic = lambda path: []
     with pytest.raises(PipelineError) as err:
         run_pipeline(song_file, tmp_path / "work", title="Test", engines=fake.engines())
@@ -128,13 +134,23 @@ def test_no_melody_is_an_error(tmp_path, song_file):
 
 def test_sparse_melody_warns(tmp_path, song_file):
     fake = FakeEngines()
-    fake.transcribe_polyphonic = lambda path: MELODY[:2]
+    fake.transcribe_voice = lambda path, scale: MELODY[:2]
+    fake.transcribe_polyphonic = lambda path: []
     song = run_pipeline(song_file, tmp_path / "work", title="Test", engines=fake.engines())
     assert "melody_sparse" in {w.code for w in song.warnings}
 
 
-def test_overtone_ghosts_do_not_garble_the_melody(tmp_path, song_file):
+def test_an_instrument_carries_the_tune_while_the_singer_rests(tmp_path, song_file):
     fake = FakeEngines()
+    fake.transcribe_voice = lambda path, scale: [n for n in MELODY if n.start < 6]
+    fake.transcribe_polyphonic = lambda path: [RawNote(n.pitch - 12, n.start, n.end, 90) for n in MELODY]
+    song = run_pipeline(song_file, tmp_path / "work", title="Test", engines=fake.engines())
+    right = [n.pitch for n in song.arrangements["easy"].notes if n.hand == "R"]
+    assert right == [n.pitch for n in MELODY]
+
+
+def test_overtone_ghosts_do_not_garble_the_melody(tmp_path, song_file):
+    fake = FakeEngines(vocal_level=0.0)
     ghosts = [RawNote(n.pitch + 19, n.start, n.end, 40) for n in MELODY]
     fake.transcribe_polyphonic = lambda path: MELODY + ghosts
     song = run_pipeline(song_file, tmp_path / "work", title="Test", engines=fake.engines())

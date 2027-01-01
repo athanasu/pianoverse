@@ -34,6 +34,12 @@ def chord_pcs(root_pc: int, quality: str) -> list[int]:
     return [(root_pc + i) % 12 for i in QUALITY_INTERVALS[quality]]
 
 
+def scale_pcs(tonic_pc: int, mode: str) -> frozenset[int]:
+    """Pitch classes of a key; minor includes the raised seventh."""
+    steps = (0, 2, 4, 5, 7, 9, 11) if mode == "major" else (0, 2, 3, 5, 7, 8, 10, 11)
+    return frozenset((tonic_pc + step) % 12 for step in steps)
+
+
 def chord_symbol(root_pc: int, quality: str, bass_pc: int | None = None) -> str:
     symbol = pc_name(root_pc) + _SUFFIX[quality]
     if bass_pc is not None and bass_pc % 12 != root_pc % 12:

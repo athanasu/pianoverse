@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 
 import numpy as np
@@ -12,6 +13,7 @@ REGISTER_REACH = 9          # semitones a melody note may sit from that register
 DIP_DEPTH = 7               # a note this far below both neighbours is an inner voice, not the tune
 ORNAMENT_MAX_SEC = 0.25     # a neighbour-note flick shorter than this is an ornament
 LEGATO_GAP_SEC = 0.06       # notes closer than this are heard as joined
+LONG_REST_SEC = 4.0         # the singer is silent this long → an instrument takes the tune
 
 
 def clean_notes(notes: list[RawNote], min_dur: float = MIN_NOTE_SEC) -> list[RawNote]:
@@ -97,6 +99,23 @@ def _drop_dips(notes: list[RawNote], window: float, depth: int = DIP_DEPTH) -> l
                 continue
         out.append(n)
     return out
+
+
+def fill_rests(sung: list[RawNote], instrument_line: Callable[[], list[RawNote]], duration: float,
+               min_rest: float = LONG_REST_SEC) -> list[RawNote]:
+    """Let an instrument carry the tune through intros, solos and spoken parts, in the singer's octave."""
+    edges = [0.0, *[t for n in sung for t in (n.start, n.end)], duration]
+    rests = [(a, b) for a, b in zip(edges[::2], edges[1::2]) if b - a >= min_rest]
+    if not rests:
+        return sung
+    line = instrument_line()
+    fills = [n for a, b in rests for n in line if n.start >= a and n.end <= b]
+    if not fills:
+        return sung
+    shift = 0
+    if sung:
+        shift = 12 * round(float(np.median([n.pitch for n in sung]) - np.median([n.pitch for n in fills])) / 12)
+    return sorted([*sung, *[replace(n, pitch=n.pitch + shift) for n in fills]], key=lambda n: n.start)
 
 
 def plain_line(notes: list[RawNote], max_ornament: float = ORNAMENT_MAX_SEC,
