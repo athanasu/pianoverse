@@ -108,7 +108,7 @@ export function Controls({ clock, duration, playing, onTogglePlay }: Props) {
       <span className="time">{`${formatTime(t)} / ${formatTime(duration)}`}</span>
       <Timeline position={t} duration={duration} loop={loop} label={m.player.timeline} onSeek={(x) => clock.seek(x)} onLoop={setLoop} />
       <button type="button" className="ctl" aria-pressed={loop !== null} aria-label={m.player.loop} title={m.player.loopHint}
-        onClick={() => setLoop(loop ? null : defaultLoop(clock.now(), duration))}><LoopIcon /><span className="ctl-label">A–B</span></button>
+        onClick={() => setLoop(loop ? null : defaultLoop(clock.now(), duration))}><LoopIcon /><span className="ctl-label">{m.player.loopShort}</span></button>
       <SpeedControl />
       <button type="button" className="ctl hand left" aria-pressed={hands.L} aria-label={m.player.leftHand} title={m.player.handHint} onClick={() => toggleHand('L')}>
         <LeftHand /><span className="ctl-label">{m.player.leftShort}</span>
