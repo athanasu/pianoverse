@@ -1,18 +1,23 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { songsLeft, useAccount } from '../account/store'
 import { ApiError, getApi } from '../api/client'
 import type { Job } from '../api/types'
 import { usePoll } from '../api/usePoll'
+import { productMode } from '../auth/mode'
 import { useLang, useMessages } from '../i18n/lang'
 import { keyName } from '../i18n/music'
-import { SongLoadError, loadIndex, type SongLoadErrorCode } from '../song/loader'
+import { DEMO_ID, SongLoadError, loadIndex, type SongLoadErrorCode } from '../song/loader'
 import type { SongSummary } from '../song/types'
 import { LESSONS } from '../learn/course'
 import { useProgress } from '../learn/progress'
 import { formatTime } from '../player/timeline'
 import { handOff } from '../newsong/handoff'
+import { Logo } from '../ui/Brand'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DropOverlay } from '../ui/DropOverlay'
-import { Alert, ChevronRight, Mic, Upload } from '../ui/icons'
+import { Alert, ChevronRight, Mic, PlayIcon, SongsIcon, Trash, Upload, UserIcon } from '../ui/icons'
+import { LangSwitch } from '../ui/LangSwitch'
 import { useFileDrop } from '../ui/useFileDrop'
 import { FailedJobCard, JobCard } from './JobCards'
 
@@ -32,11 +37,11 @@ function Thumb({ seed }: { seed: string }) {
   )
 }
 
-function SongCard({ song }: { song: SongSummary }) {
+function SongCard({ song, onDelete }: { song: SongSummary; onDelete?: () => void }) {
   const m = useMessages()
   const lang = useLang((s) => s.lang)
-  return (
-    <Link to={`/song/${encodeURIComponent(song.id)}`} className="song-card">
+  const link = (
+    <Link to={`/song/${encodeURIComponent(song.id)}`} className={onDelete ? 'song-main' : 'song-card'}>
       <Thumb seed={song.id} />
       <span className="song-body">
         <span className="song-title">{song.title}</span>
@@ -47,6 +52,13 @@ function SongCard({ song }: { song: SongSummary }) {
       </span>
       <span className="song-tag">{m.library.sourceType[song.sourceType]}</span>
     </Link>
+  )
+  if (!onDelete) return link
+  return (
+    <div className="song-card with-delete">
+      {link}
+      <button type="button" className="icon-btn song-delete" aria-label={m.library.deleteSong(song.title)} onClick={onDelete}><Trash /></button>
+    </div>
   )
 }
 
@@ -99,13 +111,15 @@ function LearnCard() {
 export function LibraryScreen() {
   const m = useMessages()
   const navigate = useNavigate()
-  const lang = useLang((s) => s.lang)
-  const setLang = useLang((s) => s.setLang)
   const api = useMemo(() => getApi(), [])
   const jobs = usePoll(() => (api ? api.listJobs() : Promise.resolve<Job[]>([])), JOBS_POLL_MS, { enabled: api !== null })
   const [dismissed, setDismissed] = useState<string[]>([])
   const [reload, setReload] = useState(0)
   const [state, setState] = useState<{ songs?: SongSummary[]; error?: SongLoadErrorCode }>({})
+  const product = productMode()
+  const me = useAccount((s) => s.me)
+  const left = songsLeft(me)
+  const [deleting, setDeleting] = useState<{ song: SongSummary; status: 'asking' | 'busy' | 'failed' } | null>(null)
 
   const visible = (jobs.data ?? []).filter((job) => !dismissed.includes(job.id))
   const active = visible.filter((job) => job.status !== 'failed' && job.status !== 'done')
@@ -119,10 +133,12 @@ export function LibraryScreen() {
       (songs) => alive && setState({ songs }),
       (e: unknown) => alive && setState({ error: e instanceof SongLoadError ? e.code : 'network' }),
     )
+    // A job that finished or failed has also changed how many songs are left.
+    if (product && api) void useAccount.getState().load(api)
     return () => {
       alive = false
     }
-  }, [activeKey, reload])
+  }, [activeKey, reload, product, api])
 
   const retry = () => {
     setReload((n) => n + 1)
@@ -132,6 +148,18 @@ export function LibraryScreen() {
     setDismissed((ids) => [...ids, id])
     // Hidden at once; if the DELETE fails the card simply comes back on the next visit.
     void api?.dismissJob(id).catch(() => undefined)
+  }
+  const deleteSong = async () => {
+    if (!api || !deleting) return
+    const { song } = deleting
+    setDeleting({ song, status: 'busy' })
+    try {
+      await api.deleteSong(song.id)
+      setState((s) => ({ ...s, songs: s.songs?.filter((other) => other.id !== song.id) }))
+      setDeleting(null)
+    } catch {
+      setDeleting({ song, status: 'failed' })
+    }
   }
   const addFile = (file: File) => {
     handOff(file)
@@ -144,12 +172,20 @@ export function LibraryScreen() {
   return (
     <div className="library">
       <header className="lib-header">
-        <span className="logo" aria-hidden="true"><span className="l1" /><span className="l2" /><span className="l3" /></span>
+        <Logo />
         <h1 className="wordmark">Pianoverse</h1>
-        <div className="segmented small" role="group" aria-label={m.library.language}>
-          <button type="button" aria-pressed={lang === 'el'} onClick={() => setLang('el')}>{m.common.langLabels.el}</button>
-          <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>{m.common.langLabels.en}</button>
-        </div>
+        {product ? (
+          <>
+            {left !== null && (
+              <Link to="/plans" className={`songs-pill${left === 0 ? ' empty' : ''}`} aria-label={m.plans.songsLeft(left)}>
+                <SongsIcon />{m.plans.songs(left)}
+              </Link>
+            )}
+            <Link to="/account" className="icon-btn outlined" aria-label={m.account.title}><UserIcon /></Link>
+          </>
+        ) : (
+          <LangSwitch />
+        )}
       </header>
       {api ? <AddSong onFile={addFile} /> : <p className="demo-note"><Alert /><span>{m.library.demo}</span></p>}
       <LearnCard />
@@ -170,11 +206,27 @@ export function LibraryScreen() {
       )}
       {state.error && !serverDown && !unauthorized && <p className="lib-note">{m.errors[state.error]}</p>}
       {state.songs?.length === 0 && visible.length === 0 && <p className="lib-note">{m.library.empty}</p>}
+      {product && state.songs?.length === 0 && (
+        <Link to={`/song/${DEMO_ID}`} className="demo-link"><PlayIcon />{m.library.tryDemo}</Link>
+      )}
       <ul className="song-list">
         {active.map((job) => <li key={job.id}><JobCard job={job} /></li>)}
         {failed.map((job) => <li key={job.id}><FailedJobCard job={job} onDismiss={() => dismiss(job.id)} /></li>)}
-        {state.songs?.map((song) => <li key={song.id}><SongCard song={song} /></li>)}
+        {state.songs?.map((song) => (
+          <li key={song.id}><SongCard song={song} onDelete={product ? () => setDeleting({ song, status: 'asking' }) : undefined} /></li>
+        ))}
       </ul>
+      {deleting && (
+        <ConfirmDialog
+          title={m.library.deleteTitle}
+          text={m.library.deleteText(deleting.song.title)}
+          confirmLabel={m.library.deleteCta}
+          busy={deleting.status === 'busy'}
+          error={deleting.status === 'failed' ? m.library.deleteFailed : null}
+          onConfirm={() => void deleteSong()}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
       {dragging && <DropOverlay />}
     </div>
   )

@@ -39,13 +39,30 @@ pnpm dev                                                                  # open
 - Open `http://localhost:5173`, not `127.0.0.1:5173`: the server's default CORS origin is `http://localhost:5173`.
 - The key ends up in the web bundle: fine for a personal tool, not for a public site.
 - Recording needs a secure origin: `http://localhost` counts; a LAN address over plain http does not (use the deployed https site on a phone).
-- Unit tests and the demo e2e ignore `.env.local`; `pnpm test:e2e` also runs the New-song flow against a mocked API (`e2e/new-song.spec.ts`).
+- Unit tests and the demo e2e ignore `.env.local`; `pnpm test:e2e` also runs the New-song flow (`e2e/new-song.spec.ts`) and the selling flow (`e2e/selling.spec.ts`) against a mocked API, on ports 5184–5186.
+
+## Accounts and payments
+
+Set `VITE_AUTH` and the app becomes the product: a welcome page for visitors, sign-in, a count of songs left, plans, an account screen and the legal pages. Design: `docs/superpowers/specs/2027-01-01-selling-design.md`. With `VITE_AUTH` empty nothing changes.
+
+| Variable | Meaning |
+|---|---|
+| `VITE_AUTH` | `dev` or `supabase`; must match the server's `PIANOVERSE_AUTH` |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase project URL and its public key (`supabase` only) |
+| `VITE_AUTH_GOOGLE` | `1` shows "Continue with Google" |
+| `VITE_LEGAL_NAME`, `VITE_CONTACT_EMAIL` | Publisher name and contact address on the legal pages and the welcome footer |
+
+- `dev` needs no outside account: any email signs in at once (the token is `dev:<email>`, which the server accepts only on `127.0.0.1`), and buying a plan calls the server's simulated checkout.
+- Prices, the Paddle client token and the number of free songs come from the server (`GET /api/billing/plans`), not from this build. With Paddle the prices shown are Paddle's own, localized for the visitor.
+- The lessons (`/learn`), the demo song (`/song/demo`) and `/terms`, `/privacy`, `/refunds` open without an account. Everything else redirects to `/signin` and returns afterwards.
+- The legal pages are templates (`src/legal/texts.ts`): have them checked before selling.
+- The sign-in link and Google return to the app's origin: add it to the allowed redirect URLs in Supabase.
 
 ## Test
 
 ```bash
 pnpm test      # unit + component tests
-pnpm test:e2e  # demo smoke test + New song flow with a mocked API (first: pnpm exec playwright install chromium)
+pnpm test:e2e  # demo smoke test, New song and the selling flow with a mocked API (first: pnpm exec playwright install chromium)
 ```
 
 The piano sound loads from the Tone.js Salamander samples (network); without it the player keeps running silently.

@@ -21,6 +21,10 @@ Pianoverse listens to any song (vocals, a band, or solo piano), writes a playabl
 - **Greek and English** throughout.
 
 <p align="center">
+  <img src="docs/images/welcome.png" alt="The Pianoverse welcome page: record a song, learn to play it, with falling notes over a keyboard" width="720">
+</p>
+
+<p align="center">
   <img src="docs/images/library.png" alt="The Pianoverse library on a phone: a song card with key, tempo, length and chords" width="260">
 </p>
 
