@@ -29,6 +29,14 @@ export function xToTime(x: number, width: number, duration: number): number {
   return Math.min(duration, Math.max(0, (x / width) * duration))
 }
 
+export const MIN_LOOP_SEC = 1
+
+/** The loop with its start (a) or end (b) moved to `t`, kept inside the song and at least a second long. */
+export function moveLoopEdge(loop: Loop, edge: 'a' | 'b', t: number, duration: number): Loop {
+  if (edge === 'a') return { a: Math.max(0, Math.min(t, loop.b - MIN_LOOP_SEC)), b: loop.b }
+  return { a: loop.a, b: Math.min(duration, Math.max(t, loop.a + MIN_LOOP_SEC)) }
+}
+
 export function defaultLoop(position: number, duration: number, length = 8): Loop {
   const b = Math.min(duration, position + length)
   return { a: Math.max(0, b - length), b }
