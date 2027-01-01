@@ -10,6 +10,16 @@ export const SPEED_PRESETS = [25, 50, 75, 100, 125, 150]
 
 export const speedPercent = (speed: number) => Math.round(speed * 100)
 
+const ALL_KEYS_KEY = 'pianoverse.allKeys'
+
+function storedAllKeys(): boolean {
+  try {
+    return localStorage.getItem(ALL_KEYS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 function snapSpeed(percent: number): number {
   const snapped = Math.round(percent / SPEED_STEP) * SPEED_STEP
   return Math.min(SPEED_MAX, Math.max(SPEED_MIN, snapped)) / 100
@@ -22,6 +32,8 @@ interface PlayerState {
   loop: Loop | null
   names: boolean
   card: boolean
+  /** Show the whole 88-key piano instead of only the octaves the song uses. Kept across songs and visits. */
+  allKeys: boolean
   reset: (levels: Level[]) => void
   setLevel: (level: Level) => void
   toggleHand: (hand: Hand) => void
@@ -30,6 +42,7 @@ interface PlayerState {
   setLoop: (loop: Loop | null) => void
   toggleNames: () => void
   toggleCard: () => void
+  toggleAllKeys: () => void
 }
 
 export const usePlayer = create<PlayerState>((set, get) => ({
@@ -39,6 +52,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   loop: null,
   names: false,
   card: true,
+  allKeys: storedAllKeys(),
   reset: (levels) => set({ level: levels.includes('medium') ? 'medium' : (levels[0] ?? 'medium'), loop: null }),
   setLevel: (level) => set({ level }),
   toggleHand: (hand) => set({ hands: { ...get().hands, [hand]: !get().hands[hand] } }),
@@ -47,4 +61,13 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   setLoop: (loop) => set({ loop }),
   toggleNames: () => set({ names: !get().names }),
   toggleCard: () => set({ card: !get().card }),
+  toggleAllKeys: () => {
+    const allKeys = !get().allKeys
+    try {
+      localStorage.setItem(ALL_KEYS_KEY, allKeys ? '1' : '0')
+    } catch {
+      // storage blocked: the choice lasts until the page is closed
+    }
+    set({ allKeys })
+  },
 }))

@@ -6,6 +6,9 @@ export const isBlack = (p: number): boolean => !WHITE_PCS.includes(pc(p))
 export interface KeyRect { pitch: number; black: boolean; x: number; w: number }
 export interface KeyboardLayout { lo: number; hi: number; whites: KeyRect[]; blacks: KeyRect[]; byPitch: Map<number, KeyRect> }
 
+/** A0 to C8: the 88 keys of a full-size piano. */
+export const FULL_KEYBOARD: [number, number] = [21, 108]
+
 export function keyboardRange(pitches: number[], minOctaves = 2): [number, number] {
   if (pitches.length === 0) return [48, 83]
   let lo = pitches.reduce((a, b) => Math.min(a, b))

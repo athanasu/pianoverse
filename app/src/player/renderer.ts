@@ -38,13 +38,16 @@ export interface FrameInput {
   lang: Lang
 }
 
+// Narrower than this (all 88 keys on a phone) a note name would spill over its neighbours.
+const MIN_LABEL_WIDTH = 20
+
 export function buildFrame(i: FrameInput): Frame {
   const rollHeight = i.height - i.keyboardHeight
   const pps = rollHeight / i.lookahead
   const rects = visibleNoteRects(i.notes, i.layout, i.now, i.lookahead, rollHeight).map((r) => ({
     ...r,
     dim: !i.hands[r.hand],
-    label: i.names && !r.black && r.h >= 16 ? noteName(r.pitch, i.lang) : '',
+    label: i.names && !r.black && r.h >= 16 && r.w >= MIN_LABEL_WIDTH ? noteName(r.pitch, i.lang) : '',
   }))
   const lit = new Map([...activeKeys(i.notes, i.now)].filter(([, hand]) => i.hands[hand]))
   return {

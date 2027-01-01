@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBlack, keyboardRange, layoutKeyboard } from './keyboard'
+import { FULL_KEYBOARD, isBlack, keyboardRange, layoutKeyboard } from './keyboard'
 
 describe('keyboard', () => {
   it('pads the used range to whole octaves, at least two', () => {
@@ -7,6 +7,14 @@ describe('keyboard', () => {
     expect(keyboardRange([60, 64])).toEqual([48, 71])
     expect(keyboardRange([])).toEqual([48, 83])
     expect(keyboardRange([21, 108])).toEqual([21, 108])
+  })
+
+  it('lays out the full piano as 52 white and 36 black keys, from A0 to C8', () => {
+    const full = layoutKeyboard(...FULL_KEYBOARD, 1040)
+    expect([full.whites.length, full.blacks.length]).toEqual([52, 36])
+    expect([full.whites[0]!.pitch, full.whites.at(-1)!.pitch]).toEqual([21, 108])
+    expect(full.whites[0]!.w).toBe(20)
+    expect(full.byPitch.get(22)!.black).toBe(true)
   })
 
   it('lays out white and black keys across the width', () => {

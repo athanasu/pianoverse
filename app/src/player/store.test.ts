@@ -19,6 +19,18 @@ describe('player store', () => {
     usePlayer.getState().toggleNames()
   })
 
+  it('remembers the choice to show all 88 keys, across songs and visits', () => {
+    localStorage.clear()
+    usePlayer.setState({ allKeys: false })
+    usePlayer.getState().toggleAllKeys()
+    expect(usePlayer.getState().allKeys).toBe(true)
+    expect(localStorage.getItem('pianoverse.allKeys')).toBe('1')
+    usePlayer.getState().reset(['easy'])
+    expect(usePlayer.getState().allKeys).toBe(true)
+    usePlayer.getState().toggleAllKeys()
+    expect(localStorage.getItem('pianoverse.allKeys')).toBe('0')
+  })
+
   it('sets the speed in percent, snapped to 5% steps', () => {
     const s = usePlayer.getState
     expect(s().speed).toBe(1)

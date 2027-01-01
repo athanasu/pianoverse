@@ -120,6 +120,19 @@ it('shows the chord card and switches it off', async () => {
   expect(screen.queryByText('Λα ελάσσονα', { selector: '.cc-long' })).not.toBeInTheDocument()
 })
 
+it('switches between the octaves of the song and all 88 keys', async () => {
+  const user = userEvent.setup()
+  usePlayer.setState({ allKeys: false })
+  renderAt('/song/demo')
+  const button = await screen.findByRole('button', { name: 'Όλα τα 88 πλήκτρα' })
+  expect(button).toHaveAttribute('aria-pressed', 'false')
+  await user.click(button)
+  expect(button).toHaveAttribute('aria-pressed', 'true')
+  expect(usePlayer.getState().allKeys).toBe(true)
+  await user.click(button)
+  expect(usePlayer.getState().allKeys).toBe(false)
+})
+
 it('reports a missing song', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })))
   renderAt('/song/nope')
