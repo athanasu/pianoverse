@@ -14,9 +14,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "make:demo": "node scripts/make-demo-song.mjs"
+    "make:demo": "node scripts/make-demo-song.mjs",
+    "make:brand": "node scripts/make-brand-images.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@supabase/supabase-js": "^2.121.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

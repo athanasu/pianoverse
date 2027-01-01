@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource-variable/manrope':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@supabase/supabase-js':
         specifier: ^2.121.0
         version: 2.121.0
@@ -89,6 +95,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/jetbrains-mono@6.0.1':
+    resolution: {integrity: sha512-pEUszzkFWBr/FrxImOcZTdfCiTFD1iZZzgQUfz78UpTJdCBpvJvixxseHjzBzlwPRW31JtKlJ8xT7jCurnUqOg==, tarball: https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-6.0.1.tgz}
+
+  '@fontsource-variable/manrope@6.0.0':
+    resolution: {integrity: sha512-O4giCPekPifcPoOHtKctNVySRelMBhV90JWQr5hWvU/nwRndJ2vl18owMAxeGh4mn2FY2L4+nEyBKLt2wxm9nQ==, tarball: https://registry.npmjs.org/@fontsource-variable/manrope/-/manrope-6.0.0.tgz}
 
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
@@ -961,6 +973,10 @@ snapshots:
   '@babel/runtime@7.29.13': {}
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource-variable/jetbrains-mono@6.0.1': {}
+
+  '@fontsource-variable/manrope@6.0.0': {}
 
   '@jridgewell/resolve-uri@3.1.2': {}
 

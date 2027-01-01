@@ -170,7 +170,7 @@ export function LibraryScreen() {
   const serverDown = api !== null && state.error === 'network' && !unauthorized
 
   return (
-    <div className="library">
+    <div className="library home">
       <header className="lib-header">
         <Logo />
         <h1 className="wordmark">Pianoverse</h1>
@@ -187,35 +187,48 @@ export function LibraryScreen() {
           <LangSwitch />
         )}
       </header>
-      {api ? <AddSong onFile={addFile} /> : <p className="demo-note"><Alert /><span>{m.library.demo}</span></p>}
-      <LearnCard />
-      <h2 className="section-label">{m.library.yourSongs}</h2>
-      {serverDown && (
-        <div className="server-down" role="alert">
-          <Alert />
-          <span>{m.library.serverDown}</span>
-          <button type="button" className="text-btn" onClick={retry}>{m.common.retry}</button>
+      <div className="lib-columns">
+        <div className="lib-side">
+          {api ? <AddSong onFile={addFile} /> : <p className="demo-note"><Alert /><span>{m.library.demo}</span></p>}
+          <LearnCard />
         </div>
-      )}
-      {unauthorized && (
-        <div className="server-down" role="alert">
-          <Alert />
-          <span>{m.apiErrors.unauthorized}</span>
-          <button type="button" className="text-btn" onClick={retry}>{m.common.retry}</button>
+        <div className="lib-main">
+          <h2 className="section-label">{m.library.yourSongs}</h2>
+          {serverDown && (
+            <div className="server-down" role="alert">
+              <Alert />
+              <span>{m.library.serverDown}</span>
+              <button type="button" className="text-btn" onClick={retry}>{m.common.retry}</button>
+            </div>
+          )}
+          {unauthorized && (
+            <div className="server-down" role="alert">
+              <Alert />
+              <span>{m.apiErrors.unauthorized}</span>
+              <button type="button" className="text-btn" onClick={retry}>{m.common.retry}</button>
+            </div>
+          )}
+          {state.error && !serverDown && !unauthorized && <p className="lib-note">{m.errors[state.error]}</p>}
+          {state.songs?.length === 0 && (
+            <div className="empty-songs">
+              {visible.length === 0 && (
+                <>
+                  <span className="empty-art" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+                  <p className="lib-note">{m.library.empty}</p>
+                </>
+              )}
+              {product && <Link to={`/song/${DEMO_ID}`} className="demo-link"><PlayIcon />{m.library.tryDemo}</Link>}
+            </div>
+          )}
+          <ul className="song-list">
+            {active.map((job) => <li key={job.id}><JobCard job={job} /></li>)}
+            {failed.map((job) => <li key={job.id}><FailedJobCard job={job} onDismiss={() => dismiss(job.id)} /></li>)}
+            {state.songs?.map((song) => (
+              <li key={song.id}><SongCard song={song} onDelete={product ? () => setDeleting({ song, status: 'asking' }) : undefined} /></li>
+            ))}
+          </ul>
         </div>
-      )}
-      {state.error && !serverDown && !unauthorized && <p className="lib-note">{m.errors[state.error]}</p>}
-      {state.songs?.length === 0 && visible.length === 0 && <p className="lib-note">{m.library.empty}</p>}
-      {product && state.songs?.length === 0 && (
-        <Link to={`/song/${DEMO_ID}`} className="demo-link"><PlayIcon />{m.library.tryDemo}</Link>
-      )}
-      <ul className="song-list">
-        {active.map((job) => <li key={job.id}><JobCard job={job} /></li>)}
-        {failed.map((job) => <li key={job.id}><FailedJobCard job={job} onDismiss={() => dismiss(job.id)} /></li>)}
-        {state.songs?.map((song) => (
-          <li key={song.id}><SongCard song={song} onDelete={product ? () => setDeleting({ song, status: 'asking' }) : undefined} /></li>
-        ))}
-      </ul>
+      </div>
       {deleting && (
         <ConfirmDialog
           title={m.library.deleteTitle}

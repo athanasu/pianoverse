@@ -5,7 +5,7 @@
 Pianoverse listens to any song (vocals, a band, or solo piano), writes a playable piano arrangement at three difficulty levels, and teaches it with falling notes, a lit-up keyboard and the chords as you go. In Greek and English.
 
 <p align="center">
-  <img src="docs/images/player.png" alt="The Pianoverse player: falling notes in blue (left hand) and orange (right hand) above a lit keyboard, with the current chord F major shown on a chord card" width="720">
+  <img src="docs/images/player.png" alt="The Pianoverse player: falling notes in blue (left hand) and orange (right hand) above a lit keyboard, with the current chord A minor shown on a chord card" width="720">
 </p>
 
 ## What it does
@@ -25,7 +25,7 @@ Pianoverse listens to any song (vocals, a band, or solo piano), writes a playabl
 </p>
 
 <p align="center">
-  <img src="docs/images/library.png" alt="The Pianoverse library on a phone: a song card with key, tempo, length and chords" width="260">
+  <img src="docs/images/library.png" alt="The Pianoverse library on a phone: add a song by recording or from a file, the piano lessons, and your songs" width="260">
 </p>
 
 ## Status

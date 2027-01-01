@@ -36,7 +36,13 @@ export function LearnScreen() {
         <h1 className="learn-title">{m.learn.title}</h1>
       </header>
       <section className="learn-hero">
-        <div className="learn-count"><b>{doneCount}</b><span>/ {LESSONS.length}</span></div>
+        <div className="learn-count">
+          <svg className="learn-ring" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="16" />
+            {doneCount > 0 && <circle className="on" cx="18" cy="18" r="16" pathLength={LESSONS.length} strokeDasharray={`${doneCount} ${LESSONS.length}`} />}
+          </svg>
+          <b>{doneCount}</b><span>/ {LESSONS.length}</span>
+        </div>
         <div className="learn-hero-body">
           <p>{next ? (doneCount === 0 ? m.learn.welcome : m.learn.nextUp) : m.learn.allDone}</p>
           {next && <Link className="add-btn primary" to={`/learn/${next.id}`}>{next.title[lang]}</Link>}
@@ -55,7 +61,10 @@ export function LearnScreen() {
       </ul>
       {UNITS.map((unit) => (
         <section key={unit.id}>
-          <h2 className="section-label">{unit.title[lang]}</h2>
+          <div className="unit-head">
+            <h2 className="section-label">{unit.title[lang]}</h2>
+            <span className="unit-count">{unit.lessons.filter((lesson) => done.includes(lesson.id)).length}/{unit.lessons.length}</span>
+          </div>
           <ol className="lesson-list">{unit.lessons.map(lessonRow)}</ol>
         </section>
       ))}
