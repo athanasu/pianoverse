@@ -3,7 +3,7 @@ import { useLang, useMessages } from '../i18n/lang'
 import { keyName } from '../i18n/music'
 import type { Messages } from '../i18n/messages'
 import type { Level, Song, SongWarning } from '../song/types'
-import { Alert, ChevronLeft, Keys, KeysWide } from '../ui/icons'
+import { Alert, ChevronLeft, ChordIcon, Keys } from '../ui/icons'
 import { usePlayer } from './store'
 
 function warningChips(warnings: SongWarning[], texts: Messages['warnings']): { code: string; text: string }[] {
@@ -47,8 +47,12 @@ export function TopBar({ song, levels }: { song: Song; levels: Level[] }) {
           <button key={l} type="button" aria-pressed={l === level} onClick={() => setLevel(l)}>{m.player.levels[l]}</button>
         ))}
       </div>
-      <button type="button" className="icon-btn outlined" aria-pressed={allKeys} aria-label={m.player.allKeys} title={m.player.allKeys} onClick={toggleAllKeys}><KeysWide /></button>
-      <button type="button" className="icon-btn outlined" aria-pressed={card} aria-label={m.player.chordCard} onClick={toggleCard}><Keys /></button>
+      <button type="button" className="ctl" aria-pressed={allKeys} aria-label={m.player.allKeys} title={m.player.allKeysHint} onClick={toggleAllKeys}>
+        <Keys /><span className="ctl-label">88</span>
+      </button>
+      <button type="button" className="ctl" aria-pressed={card} aria-label={m.player.chordCard} title={m.player.chordCardHint} onClick={toggleCard}>
+        <ChordIcon /><span className="ctl-label">{m.player.chordShort}</span>
+      </button>
     </header>
   )
 }

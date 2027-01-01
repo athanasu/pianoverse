@@ -102,9 +102,15 @@ a, button, label, .text-input { transition: background-color 0.15s ease, border-
 @media (prefers-reduced-motion: reduce) {
   .speed-panel { animation: none; }
 }
-.dot { width: 10px; height: 10px; border-radius: 3px; background: var(--line); }
-.ctl[aria-pressed='true'] .dot.left { background: var(--left); }
-.ctl[aria-pressed='true'] .dot.right { background: var(--right); }
+.ctl svg { flex-shrink: 0; }
+.ctl.hand.left[aria-pressed='true'] svg { color: var(--left); }
+.ctl.hand.right[aria-pressed='true'] svg { color: var(--right); }
+.topbar .ctl { padding: 0 12px 0 10px; }
+/* A short phone on its side has no room for the words: the icons carry the meaning, the tooltips the rest. */
+@media (max-width: 780px) {
+  .ctl .ctl-label { display: none; }
+  .ctl, .topbar .ctl { padding: 0 10px; }
+}
 
 /* Top-right of the stage: clear of the chord card (left 30%, 216px wide) and of the keyboard. */
 .toast { position: absolute; right: 12px; top: 12px; z-index: 2; max-width: min(40%, calc(70% - 240px)); text-align: left; padding: 8px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }

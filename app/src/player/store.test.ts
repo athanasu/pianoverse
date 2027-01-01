@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SPEED_MAX, SPEED_MIN, speedPercent, usePlayer } from './store'
 
 describe('player store', () => {
@@ -17,6 +17,20 @@ describe('player store', () => {
     expect(usePlayer.getState().loop).toBeNull()
     expect(usePlayer.getState().names).toBe(true)
     usePlayer.getState().toggleNames()
+  })
+
+  it('shows the whole piano unless the player chose the zoomed view before', async () => {
+    const fresh = async () => {
+      vi.resetModules()
+      return (await import('./store')).usePlayer.getState().allKeys
+    }
+    localStorage.clear()
+    expect(await fresh()).toBe(true)
+    localStorage.setItem('pianoverse.allKeys', '0')
+    expect(await fresh()).toBe(false)
+    localStorage.setItem('pianoverse.allKeys', '1')
+    expect(await fresh()).toBe(true)
+    localStorage.clear()
   })
 
   it('remembers the choice to show all 88 keys, across songs and visits', () => {

@@ -14,9 +14,9 @@ const ALL_KEYS_KEY = 'pianoverse.allKeys'
 
 function storedAllKeys(): boolean {
   try {
-    return localStorage.getItem(ALL_KEYS_KEY) === '1'
+    return localStorage.getItem(ALL_KEYS_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -32,7 +32,7 @@ interface PlayerState {
   loop: Loop | null
   names: boolean
   card: boolean
-  /** Show the whole 88-key piano instead of only the octaves the song uses. Kept across songs and visits. */
+  /** Show the whole 88-key piano (the default) or only the octaves the song uses. Kept across songs and visits. */
   allKeys: boolean
   reset: (levels: Level[]) => void
   setLevel: (level: Level) => void

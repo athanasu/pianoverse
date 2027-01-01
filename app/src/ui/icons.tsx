@@ -2,8 +2,14 @@ const base = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke
 
 export const ChevronLeft = () => <svg {...base}><path d="M15 18l-6-6 6-6" /></svg>
 export const ChevronRight = () => <svg {...base} width={20} height={20}><path d="M9 6l6 6-6 6" /></svg>
-export const KeysWide = () => <svg {...base} strokeWidth={1.8}><path d="M3 7v10M21 7v10M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" /></svg>
 export const Keys = () => <svg {...base} strokeWidth={1.8}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M8 5v8M12 5v14M16 5v8" /></svg>
+const HAND = 'M9 12V5.5a1.5 1.5 0 0 1 3 0V11M12 5a1.5 1.5 0 0 1 3 0v6M15 6.5a1.5 1.5 0 0 1 3 0V12M18 8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-2.5a6 6 0 0 1-5-2.7L4.3 13.4a1.5 1.5 0 0 1 2.5-1.7L9 14.5'
+/** Hands as you see your own on the keys: the thumb of the right hand points left. */
+export const RightHand = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d={HAND} /></svg>
+export const LeftHand = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d={HAND} transform="matrix(-1 0 0 1 24 0)" /></svg>
+export const ChordIcon = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d="M16 3.5v14.5" /><ellipse cx="12" cy="6.5" rx="3.6" ry="2.1" fill="currentColor" stroke="none" /><ellipse cx="12" cy="12.2" rx="3.6" ry="2.1" fill="currentColor" stroke="none" /><ellipse cx="12" cy="17.9" rx="3.6" ry="2.1" fill="currentColor" stroke="none" /></svg>
+export const SpeedIcon = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d="M5.2 17.5a8.5 8.5 0 1 1 13.6 0" /><path d="M12 14l3.6-4.6" /><path d="M12 14h.01" strokeWidth={2.6} /></svg>
+export const NamesIcon = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d="M4 6h9l7 6-7 6H4z" /><path d="M8 12h.01" strokeWidth={2.6} /></svg>
 export const LoopIcon = () => <svg {...base} width={20} height={20} strokeWidth={1.8}><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
 export const Plus = () => <svg {...base} width={20} height={20}><path d="M12 5v14M5 12h14" /></svg>
 export const Minus = () => <svg {...base} width={20} height={20}><path d="M5 12h14" /></svg>

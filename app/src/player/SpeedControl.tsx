@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { useMessages } from '../i18n/lang'
-import { Minus, Plus } from '../ui/icons'
+import { Minus, Plus, SpeedIcon } from '../ui/icons'
 import { SPEED_MAX, SPEED_MIN, SPEED_PRESETS, SPEED_STEP, speedPercent, usePlayer } from './store'
 
 const fraction = (percent: number) => (percent - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)
@@ -42,9 +42,10 @@ export function SpeedControl() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-label={`${m.player.speed} ${percent}%`}
+        title={m.player.speed}
         onClick={() => setOpen(!open)}
       >
-        {percent}%
+        <SpeedIcon />{percent}%
       </button>
       {open && (
         <div id={panelId} className="speed-panel" role="group" aria-label={m.player.speed}>

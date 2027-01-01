@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useMessages } from '../i18n/lang'
-import { LoopIcon, PauseIcon, PlayIcon } from '../ui/icons'
+import { LeftHand, LoopIcon, NamesIcon, PauseIcon, PlayIcon, RightHand } from '../ui/icons'
 import { useClockTime } from './hooks'
 import { SpeedControl } from './SpeedControl'
 import { usePlayer } from './store'
@@ -107,16 +107,18 @@ export function Controls({ clock, duration, playing, onTogglePlay }: Props) {
       </button>
       <span className="time">{`${formatTime(t)} / ${formatTime(duration)}`}</span>
       <Timeline position={t} duration={duration} loop={loop} label={m.player.timeline} onSeek={(x) => clock.seek(x)} onLoop={setLoop} />
-      <button type="button" className="ctl" aria-pressed={loop !== null} aria-label={m.player.loop}
-        onClick={() => setLoop(loop ? null : defaultLoop(clock.now(), duration))}><LoopIcon /></button>
+      <button type="button" className="ctl" aria-pressed={loop !== null} aria-label={m.player.loop} title={m.player.loopHint}
+        onClick={() => setLoop(loop ? null : defaultLoop(clock.now(), duration))}><LoopIcon /><span className="ctl-label">A–B</span></button>
       <SpeedControl />
-      <button type="button" className="ctl" aria-pressed={hands.L} aria-label={m.player.leftHand} onClick={() => toggleHand('L')}>
-        <span className="dot left" aria-hidden="true" />{m.player.leftShort}
+      <button type="button" className="ctl hand left" aria-pressed={hands.L} aria-label={m.player.leftHand} title={m.player.handHint} onClick={() => toggleHand('L')}>
+        <LeftHand /><span className="ctl-label">{m.player.leftShort}</span>
       </button>
-      <button type="button" className="ctl" aria-pressed={hands.R} aria-label={m.player.rightHand} onClick={() => toggleHand('R')}>
-        <span className="dot right" aria-hidden="true" />{m.player.rightShort}
+      <button type="button" className="ctl hand right" aria-pressed={hands.R} aria-label={m.player.rightHand} title={m.player.handHint} onClick={() => toggleHand('R')}>
+        <RightHand /><span className="ctl-label">{m.player.rightShort}</span>
       </button>
-      <button type="button" className="ctl" aria-pressed={names} aria-label={m.player.noteNames} onClick={toggleNames}>{m.player.noteNamesShort}</button>
+      <button type="button" className="ctl" aria-pressed={names} aria-label={m.player.noteNames} title={m.player.noteNamesHint} onClick={toggleNames}>
+        <NamesIcon /><span className="ctl-label">{m.player.noteNamesShort}</span>
+      </button>
     </div>
   )
 }
